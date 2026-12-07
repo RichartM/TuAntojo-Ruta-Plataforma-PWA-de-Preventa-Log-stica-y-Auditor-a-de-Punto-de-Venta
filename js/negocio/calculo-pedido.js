@@ -1,5 +1,5 @@
 /**
- * pedido.js — Cálculo del pedido de una visita (Integrante 4).
+ * calculo-pedido.js — Cálculo del pedido de una visita (Integrante 4).
  *
  * Mantiene un objeto pedido con la forma del contrato:
  *   { folioLocal, items: [{ sku, cantidad, precioAplicado, subtotal }], totalPedido, metodoPago }
@@ -9,7 +9,10 @@
  * - Cada cambio de partidas revisa el crédito (RN-04): si el total ya no cabe
  *   en el límite, el pago se cambia automáticamente a 'contado'.
  *
- * Depende de: reglas.js. Se expone como self.Pedido.
+ * La estructura final la valida el modelo TuAntojo.Modelos.Pedido (develop);
+ * aquí vive la lógica comercial que ese modelo delega a la capa de reglas.
+ *
+ * Depende de: reglas.js. Se expone como self.CalculoPedido.
  */
 (function (global) {
   'use strict';
@@ -118,7 +121,7 @@
     };
   }
 
-  global.Pedido = {
+  global.CalculoPedido = {
     crear: crear,
     fijarCantidad: fijarCantidad,
     cantidadDe: cantidadDe,

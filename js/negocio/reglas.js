@@ -11,6 +11,9 @@
  *   RN-05  requiereFoto / validarEvidencia
  *   (RN-06 vive en camera-helper.js y RN-07 en db-helper.js)
  *
+ * Los modelos de develop (TuAntojo.Modelos.*) validan la ESTRUCTURA de los
+ * datos; este archivo valida las REGLAS COMERCIALES que esos modelos delegan.
+ *
  * Se expone como self.Reglas (script clásico, sin módulos).
  */
 (function (global) {
@@ -36,8 +39,10 @@
 
   /* ---------- Utilidades ---------- */
 
+  // Mismo redondeo que TuAntojo.Validadores.redondear2, para que los totales
+  // coincidan con la validación de los modelos.
   function redondear(valor) {
-    return Math.round(valor * 100) / 100;
+    return Math.round((valor + Number.EPSILON) * 100) / 100;
   }
 
   function esNumero(valor) {
@@ -257,16 +262,21 @@
 
   /* ---------- Identificadores ---------- */
 
-  function aleatorio() {
-    return Math.random().toString(36).slice(2, 8).toUpperCase();
+  // Usa el generador de los modelos (VIS-AAAAMMDD-HHMMSS-XXXX) si está cargado.
+  function generarId(prefijo) {
+    var TA = global.TuAntojo;
+    if (TA && TA.Validadores && typeof TA.Validadores.generarId === 'function') {
+      return TA.Validadores.generarId(prefijo);
+    }
+    return prefijo + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
   }
 
   function generarIdVisita() {
-    return 'V-' + Date.now() + '-' + aleatorio();
+    return generarId('VIS');
   }
 
   function generarFolio() {
-    return 'P-' + Date.now() + '-' + aleatorio();
+    return generarId('PED');
   }
 
   global.Reglas = {
