@@ -1,0 +1,52 @@
+[
+  {
+    "idTienda": "TDA-0001",
+    "nombreTienda": "Abarrotes Doña Lupita",
+    "propietario": "Guadalupe Ortiz Ramírez",
+    "direccion": "Calle Emiliano Zapata 14, Col. Centro, Temixco, Mor.",
+    "latitudRef": 18.85412,
+    "longitudRef": -99.22768,
+    "limiteCredito": 1500,
+    "activo": true
+  },
+  {
+    "idTienda": "TDA-0002",
+    "nombreTienda": "Miscelánea El Güero",
+    "propietario": "Rogelio Salgado Pérez",
+    "direccion": "Av. Universidad 220, Col. Chamilpa, Cuernavaca, Mor.",
+    "latitudRef": 18.98121,
+    "longitudRef": -99.23592,
+    "limiteCredito": 2500,
+    "activo": true
+  },
+  {
+    "idTienda": "TDA-0003",
+    "nombreTienda": "Tienda La Esperanza",
+    "propietario": "María Elena Cruz Flores",
+    "direccion": "Mercado Adolfo López Mateos, Local 37, Cuernavaca, Mor.",
+    "latitudRef": 18.92637,
+    "longitudRef": -99.23061,
+    "limiteCredito": 1000,
+    "activo": true
+  },
+  {
+    "idTienda": "TDA-0004",
+    "nombreTienda": "Abarrotes San Isidro",
+    "propietario": "Isidro Mendoza Vargas",
+    "direccion": "Camino Real s/n, Acatlipa, Temixco, Mor.",
+    "latitudRef": 18.83955,
+    "longitudRef": -99.24470,
+    "limiteCredito": 800,
+    "activo": true
+  },
+  {
+    "idTienda": "TDA-0005",
+    "nombreTienda": "Dulcería y Abarrotes Las Palmas",
+    "propietario": "Patricia Gómez Herrera",
+    "direccion": "Calle Morelos 85, Col. Centro, Jiutepec, Mor.",
+    "latitudRef": 18.88140,
+    "longitudRef": -99.17712,
+    "limiteCredito": 3000,
+    "activo": false
+  }
+]
