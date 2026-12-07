@@ -1,0 +1,99 @@
+/*
+ * negocio.css — Estilos de las vistas del Integrante 4 (visita y panel).
+ * Prefijos: .va-* (vista visita) y .pn-* (panel de supervisión).
+ * Los colores base se pueden sobrescribir desde estilos.css del App Shell.
+ */
+:root {
+  --ta-primario: #b5361f;
+  --ta-primario-osc: #8a2715;
+  --ta-ok: #2e7d32;
+  --ta-alerta: #b26a00;
+  --ta-error: #c62828;
+  --ta-borde: #e2d6cc;
+  --ta-fondo-suave: #fbf6f1;
+  --ta-texto-suave: #6b5d52;
+}
+
+/* ---------- Vista visita ---------- */
+
+.va { max-width: 720px; margin: 0 auto; padding: 0 12px 24px; }
+
+.va-progreso { display: flex; gap: 4px; list-style: none; padding: 0; margin: 12px 0; overflow-x: auto; }
+.va-progreso li { flex: 1; min-width: 72px; text-align: center; font-size: .8rem; padding: 6px 2px;
+  border-bottom: 3px solid var(--ta-borde); color: var(--ta-texto-suave); }
+.va-progreso li.hecho { border-color: var(--ta-ok); }
+.va-progreso li.actual { border-color: var(--ta-primario); color: var(--ta-primario); font-weight: 700; }
+.va-progreso button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; }
+
+.va-tienda-actual { margin: 0 0 8px; font-weight: 700; color: var(--ta-primario-osc); }
+.va-paso h2 { font-size: 1.25rem; margin: 8px 0 12px; }
+.va-paso h3 { font-size: 1.05rem; margin: 16px 0 8px; }
+.va-paso label { display: block; margin: 12px 0; font-weight: 600; }
+.va-nota { color: var(--ta-texto-suave); font-size: .9rem; }
+.va-vacio { text-align: center; color: var(--ta-texto-suave); padding: 24px 0; }
+
+.va-input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 12px;
+  font-size: 1rem; border: 1px solid var(--ta-borde); border-radius: 10px; background: #fff; }
+
+.va-btn { min-height: 48px; padding: 12px 18px; font-size: 1rem; font-weight: 700; border: 0; border-radius: 12px;
+  background: var(--ta-primario); color: #fff; cursor: pointer; }
+.va-btn:disabled { opacity: .45; cursor: not-allowed; }
+.va-btn--sec { background: #fff; color: var(--ta-primario); border: 2px solid var(--ta-primario); }
+.va-btn--link { display: block; margin: 16px auto 0; background: none; color: var(--ta-error); min-height: 40px; font-weight: 600; }
+
+.va-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.va-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; }
+
+.va-aviso { padding: 12px; border-radius: 10px; margin: 8px 0; font-size: .95rem; }
+.va-aviso ul { margin: 6px 0 0; padding-left: 18px; }
+.va-aviso--info { background: #fff6e0; color: #6a4a00; }
+.va-aviso--ok { background: #e7f4e8; color: var(--ta-ok); }
+.va-aviso--error { background: #fdecea; color: var(--ta-error); }
+
+.va-lista { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.va-tarjeta { width: 100%; text-align: left; padding: 12px; border: 1px solid var(--ta-borde); border-radius: 12px;
+  background: #fff; cursor: pointer; display: grid; gap: 2px; font: inherit; }
+.va-tarjeta span, .va-tarjeta small { color: var(--ta-texto-suave); }
+.va-tarjeta--sel { border: 2px solid var(--ta-primario); background: var(--ta-fondo-suave); }
+.va-tarjeta:disabled { opacity: .5; cursor: not-allowed; }
+
+.va-resultado { padding: 12px; border-radius: 10px; font-weight: 600; margin-bottom: 8px; }
+.va-resultado--ok { background: #e7f4e8; color: var(--ta-ok); }
+.va-resultado--alerta { background: #fff6e0; color: var(--ta-alerta); }
+
+.va-planb { border: 1px dashed var(--ta-alerta); border-radius: 12px; padding: 12px; margin-top: 12px; }
+.va-planb legend { font-weight: 700; color: var(--ta-alerta); padding: 0 6px; }
+
+.va-producto { display: grid; grid-template-columns: 64px 1fr 84px; gap: 10px; align-items: center;
+  padding: 8px; border: 1px solid var(--ta-borde); border-radius: 12px; background: #fff; }
+.va-producto img { border-radius: 10px; }
+.va-producto-info { display: grid; gap: 2px; min-width: 0; }
+.va-producto-info small { color: var(--ta-texto-suave); font-size: .8rem; }
+.va-producto-precio { font-size: .9rem; min-height: 1.2em; }
+.va-cantidad { margin: 0; text-align: center; }
+.va-badge { font-style: normal; font-size: .7rem; background: var(--ta-ok); color: #fff; padding: 1px 6px; border-radius: 6px; }
+
+.va-resumen { position: sticky; bottom: 0; background: var(--ta-fondo-suave); border: 1px solid var(--ta-borde);
+  border-radius: 12px; padding: 12px; }
+.va-total { font-size: 1.1rem; margin: 0 0 8px; }
+.va-pago { border: 0; padding: 0; margin: 0; }
+.va-pago legend { font-weight: 700; margin-bottom: 4px; }
+.va-pago label { display: inline-flex; align-items: center; gap: 6px; margin: 4px 16px 4px 0; font-weight: 500; }
+.va-bloqueo { display: block; color: var(--ta-error); font-weight: 600; }
+
+.va-exhibidor { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.va-exhibidor legend { font-weight: 700; margin-bottom: 6px; }
+.va-opcion { display: flex !important; gap: 8px; align-items: flex-start; margin: 0 !important; padding: 10px;
+  border: 1px solid var(--ta-borde); border-radius: 12px; background: #fff; font-weight: 500 !important; }
+.va-opcion span { display: grid; }
+.va-opcion small { color: var(--ta-texto-suave); }
+.va-opcion:has(input:checked) { border: 2px solid var(--ta-primario); background: var(--ta-fondo-suave); }
+.va-check { display: flex !important; align-items: center; gap: 8px; font-weight: 500 !important; }
+
+.va-foto video, .va-evidencia { width: 100%; max-height: 360px; object-fit: contain; background: #000; border-radius: 12px; }
+
+.va-datos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
+.va-datos dt { font-weight: 700; }
+.va-datos dd { margin: 0; }
+.va-detalle { list-style: none; padding: 0; margin: 0; }
+.va-detalle li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--ta-borde); }
