@@ -33,33 +33,36 @@
 
     /**
      * Definición de object stores para onupgradeneeded.
+     * Cada índice se llama igual que su keyPath (contrato del equipo:
+     * DB.obtenerPorIndice('outbox_visitas', 'estatusSync', 'pendiente')).
      * catalogos      -> { clave: 'producto:TA-CAJ-001', tipo, idNegocio, datos, actualizadoEn }
      * outbox_visitas -> documento de VisitaOutbox (ver modelos/visita-outbox.js)
-     * bitacora_local -> { idBitacora (auto), idVisita, idTienda, estatusSync, fecha, resumen }
+     * bitacora_local -> { idBitacora (auto), tipo, detalle, idVisita, fecha }
      */
     OBJECT_STORES: Object.freeze([
       Object.freeze({
         nombre: STORES.CATALOGOS,
         opciones: Object.freeze({ keyPath: 'clave' }),
         indices: Object.freeze([
-          Object.freeze({ nombre: 'por_tipo', keyPath: 'tipo', opciones: Object.freeze({ unique: false }) })
+          Object.freeze({ nombre: 'tipo', keyPath: 'tipo', opciones: Object.freeze({ unique: false }) })
         ])
       }),
       Object.freeze({
         nombre: STORES.OUTBOX_VISITAS,
         opciones: Object.freeze({ keyPath: 'idVisita' }),
         indices: Object.freeze([
-          Object.freeze({ nombre: 'por_estatus', keyPath: 'estatusSync', opciones: Object.freeze({ unique: false }) }),
-          Object.freeze({ nombre: 'por_tienda', keyPath: 'idTienda', opciones: Object.freeze({ unique: false }) }),
-          Object.freeze({ nombre: 'por_fecha', keyPath: 'fechaCreacion', opciones: Object.freeze({ unique: false }) })
+          Object.freeze({ nombre: 'estatusSync', keyPath: 'estatusSync', opciones: Object.freeze({ unique: false }) }),
+          Object.freeze({ nombre: 'idTienda', keyPath: 'idTienda', opciones: Object.freeze({ unique: false }) }),
+          Object.freeze({ nombre: 'fechaCreacion', keyPath: 'fechaCreacion', opciones: Object.freeze({ unique: false }) })
         ])
       }),
       Object.freeze({
         nombre: STORES.BITACORA_LOCAL,
         opciones: Object.freeze({ keyPath: 'idBitacora', autoIncrement: true }),
         indices: Object.freeze([
-          Object.freeze({ nombre: 'por_visita', keyPath: 'idVisita', opciones: Object.freeze({ unique: false }) }),
-          Object.freeze({ nombre: 'por_fecha', keyPath: 'fecha', opciones: Object.freeze({ unique: false }) })
+          Object.freeze({ nombre: 'idVisita', keyPath: 'idVisita', opciones: Object.freeze({ unique: false }) }),
+          Object.freeze({ nombre: 'fecha', keyPath: 'fecha', opciones: Object.freeze({ unique: false }) }),
+          Object.freeze({ nombre: 'tipo', keyPath: 'tipo', opciones: Object.freeze({ unique: false }) })
         ])
       })
     ]),
