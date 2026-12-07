@@ -11,9 +11,9 @@ importScripts('./js/config.js');
 /* --------------------------------------------------------------------------
  * Módulos opcionales de otros integrantes. Si aún no existen en la rama
  * desplegada, el SW sigue funcionando (no se rompe la instalación).
- * Orden exigido por sw-sync.js: config.js → db-helper.js → sw-sync.js
+ * Orden: config.js → esquema-datos.js → db-helper.js → sw-sync.js
  * ------------------------------------------------------------------------ */
-['./js/helpers/db-helper.js', './js/sync/sw-sync.js'].forEach(function (ruta) {
+['./js/negocio/esquema-datos.js', './js/helpers/db-helper.js', './js/sync/sw-sync.js'].forEach(function (ruta) {
   try {
     importScripts(ruta);
   } catch (error) {
@@ -68,6 +68,7 @@ var APP_SHELL = [
  */
 var APP_SHELL_OPCIONAL = [
   './js/helpers/db-helper.js',
+  './js/helpers/catalogo.js',
   './js/helpers/geo-helper.js',
   './js/helpers/camera-helper.js',
   './js/sync/sync-manager.js',

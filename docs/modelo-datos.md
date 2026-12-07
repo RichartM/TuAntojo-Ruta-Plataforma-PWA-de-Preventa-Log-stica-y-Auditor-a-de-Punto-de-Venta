@@ -131,9 +131,11 @@ Base de datos `tuantojo-ruta`, versión 1.
 
 | Store | keyPath | Índices |
 |---|---|---|
-| `catalogos` | `clave` (`producto:TA-CAJ-001`, `establecimiento:TDA-0001`) | `por_tipo` |
-| `outbox_visitas` | `idVisita` | `por_estatus`, `por_tienda`, `por_fecha` |
-| `bitacora_local` | `idBitacora` (autoIncrement) | `por_visita`, `por_fecha` |
+| `catalogos` | `clave` (`producto:TA-CAJ-001`, `establecimiento:TDA-0001`) | `tipo` |
+| `outbox_visitas` | `idVisita` | `estatusSync`, `idTienda`, `fechaCreacion` |
+| `bitacora_local` | `idBitacora` (autoIncrement) | `idVisita`, `fecha`, `tipo` |
+
+Cada índice se llama igual que su `keyPath`, que es el nombre que usan `db-helper.js`, `sw-sync.js` y `sync-manager.js`.
 
 ## Cache API
 
