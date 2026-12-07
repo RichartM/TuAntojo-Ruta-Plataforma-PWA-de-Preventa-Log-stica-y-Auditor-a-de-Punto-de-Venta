@@ -118,6 +118,173 @@ self.addEventListener('activate', function (evento) {
 
 /* ================================ FETCH ================================= */
 
+var CACHE_CATALOGOS = nombreCache(CONFIG.CACHE.CATALOGOS);
+var CACHE_IMAGENES = nombreCache(CONFIG.CACHE.IMAGENES);
+var CACHE_HISTORIAL = nombreCache(CONFIG.CACHE.HISTORIAL);
+
+/** TTL por recurso de catálogo (Cache First con expiración). */
+function ttlDe(url) {
+  if (/establecimientos(\.json)?$/.test(url.pathname)) { return CONFIG.TTL.ESTABLECIMIENTOS_MS; }
+  if (/productos(\.json)?$/.test(url.pathname)) { return CONFIG.TTL.PRODUCTOS_MS; }
+  return CONFIG.TTL.DEFAULT_MS;
+}
+
+function esCatalogo(url) {
+  return /\/data\/[^/]+\.json$/.test(url.pathname) ||
+    /\/api\/(establecimientos|productos)\/?$/.test(url.pathname);
+}
+
+function esImagen(request, url) {
+  return request.destination === 'image' ||
+    /\.(png|jpe?g|webp|gif|svg)$/i.test(url.pathname);
+}
+
+function esHistorial(url) {
+  return /\/api\/visitas/.test(url.pathname) || /\/api\/historial/.test(url.pathname);
+}
+
+/**
+ * Copia la respuesta agregando la cabecera x-sw-timestamp con la hora de
+ * guardado. Resuelve la nueva Response lista para cache.put().
+ */
+function estampar(respuesta) {
+  return respuesta.clone().blob().then(function (cuerpo) {
+    var cabeceras = new Headers(respuesta.headers);
+    cabeceras.set(CONFIG.HEADER_TIMESTAMP, String(Date.now()));
+    return new Response(cuerpo, {
+      status: respuesta.status,
+      statusText: respuesta.statusText,
+      headers: cabeceras
+    });
+  });
+}
+
+function haExpirado(respuesta, ttlMs) {
+  var guardado = parseInt(respuesta.headers.get(CONFIG.HEADER_TIMESTAMP), 10);
+  return !guardado || (Date.now() - guardado) > ttlMs;
+}
+
+/** Guarda en caché una respuesta válida (status 200 o opaca) con timestamp. */
+function guardar(nombre, request, respuesta) {
+  if (!respuesta || (!respuesta.ok && respuesta.type !== 'opaque')) {
+    return Promise.resolve(respuesta);
+  }
+  var paraCache = respuesta.type === 'opaque' ? Promise.resolve(respuesta.clone()) : estampar(respuesta);
+  return Promise.all([caches.open(nombre), paraCache]).then(function (r) {
+    return r[0].put(request, r[1]);
+  }).then(function () {
+    return respuesta;
+  });
+}
+
+/**
+ * Expulsión FIFO: Cache.keys() devuelve las entradas en orden de inserción,
+ * así que se eliminan las primeras hasta quedar en `maximo`.
+ */
+function recortarFIFO(nombre, maximo) {
+  return caches.open(nombre).then(function (cache) {
+    return cache.keys().then(function (llaves) {
+      var sobrantes = llaves.slice(0, Math.max(0, llaves.length - maximo));
+      return Promise.all(sobrantes.map(function (llave) {
+        return cache.delete(llave);
+      })).then(function () {
+        return sobrantes.length;
+      });
+    });
+  });
+}
+
+/**
+ * Catálogos: Cache First con TTL. Si la copia está vigente se usa; si
+ * expiró se pide a la red y, si no hay red, se sirve la copia vencida.
+ */
+function cacheFirstConTTL(request, url) {
+  var ttl = ttlDe(url);
+  return caches.open(CACHE_CATALOGOS).then(function (cache) {
+    return cache.match(request).then(function (enCache) {
+      if (enCache && !haExpirado(enCache, ttl)) {
+        return enCache;
+      }
+      return fetch(request)
+        .then(function (deRed) {
+          return guardar(CACHE_CATALOGOS, request, deRed);
+        })
+        .catch(function (error) {
+          if (enCache) {
+            console.warn('[SW] Sin red: se sirve catálogo vencido', url.pathname);
+            return enCache;
+          }
+          throw error;
+        });
+    });
+  });
+}
+
+/** Imágenes: Cache First con TTL y límite FIFO de CONFIG.MAX_IMAGENES. */
+function cacheFirstImagen(request) {
+  return caches.open(CACHE_IMAGENES).then(function (cache) {
+    return cache.match(request).then(function (enCache) {
+      if (enCache && !haExpirado(enCache, CONFIG.TTL.PRODUCTOS_MS)) {
+        return enCache;
+      }
+      return fetch(request)
+        .then(function (deRed) {
+          if (enCache) {
+            // Se borra antes de reinsertar para que pase al final de la fila FIFO
+            return cache.delete(request).then(function () { return deRed; });
+          }
+          return deRed;
+        })
+        .then(function (deRed) {
+          return guardar(CACHE_IMAGENES, request, deRed);
+        })
+        .then(function (deRed) {
+          return recortarFIFO(CACHE_IMAGENES, CONFIG.MAX_IMAGENES).then(function () {
+            return deRed;
+          });
+        })
+        .catch(function (error) {
+          if (enCache) { return enCache; }
+          throw error;
+        });
+    });
+  });
+}
+
+/** fetch con tiempo límite para no dejar esperando al preventista. */
+function fetchConTiempo(request, ms) {
+  return new Promise(function (resolve, reject) {
+    var temporizador = setTimeout(function () {
+      reject(new Error('Tiempo de espera de red agotado'));
+    }, ms);
+    fetch(request).then(function (respuesta) {
+      clearTimeout(temporizador);
+      resolve(respuesta);
+    }, function (error) {
+      clearTimeout(temporizador);
+      reject(error);
+    });
+  });
+}
+
+/** Historial: Network First; si no hay red, la última copia guardada. */
+function networkFirst(request) {
+  return fetchConTiempo(request, CONFIG.TIMEOUT_RED_MS)
+    .then(function (deRed) {
+      return guardar(CACHE_HISTORIAL, request, deRed);
+    })
+    .catch(function () {
+      return caches.open(CACHE_HISTORIAL).then(function (cache) {
+        return cache.match(request);
+      }).then(function (enCache) {
+        return enCache || new Response(JSON.stringify({ sinConexion: true, visitas: [] }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      });
+    });
+}
+
 /** App Shell: Cache First; navegaciones sin red caen a index.html u offline. */
 function cacheFirstAppShell(request) {
   return caches.match(request, { ignoreSearch: request.mode === 'navigate' })
@@ -134,14 +301,30 @@ function cacheFirstAppShell(request) {
     });
 }
 
+/** Rutas del App Shell precacheadas (para no tratarlas como imágenes). */
+var RUTAS_APP_SHELL = APP_SHELL.concat(APP_SHELL_OPCIONAL).map(function (ruta) {
+  return new URL(ruta, self.location.href).pathname;
+});
+
 self.addEventListener('fetch', function (evento) {
   var request = evento.request;
-  if (request.method !== 'GET') { return; }
+  if (request.method !== 'GET') { return; } // POST del Outbox: lo maneja sync
 
   var url = new URL(request.url);
-  if (url.origin !== self.location.origin) { return; }
+  var mismoOrigen = url.origin === self.location.origin;
+  var esApi = url.href.indexOf(CONFIG.API_BASE) === 0;
 
-  evento.respondWith(cacheFirstAppShell(request));
+  if (esApi && esHistorial(url)) {
+    evento.respondWith(networkFirst(request));
+  } else if ((mismoOrigen || esApi) && esCatalogo(url)) {
+    evento.respondWith(cacheFirstConTTL(request, url));
+  } else if (mismoOrigen && RUTAS_APP_SHELL.indexOf(url.pathname) !== -1) {
+    evento.respondWith(cacheFirstAppShell(request));
+  } else if (esImagen(request, url)) {
+    evento.respondWith(cacheFirstImagen(request));
+  } else if (mismoOrigen) {
+    evento.respondWith(cacheFirstAppShell(request));
+  }
 });
 
 /* =============================== MENSAJES =============================== */
