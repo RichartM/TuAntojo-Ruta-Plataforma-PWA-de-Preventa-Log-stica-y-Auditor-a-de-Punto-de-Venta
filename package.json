@@ -1,0 +1,9 @@
+{
+  "name": "tuantojo-ruta",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PWA de preventa, logística y auditoría de punto de venta (JavaScript Vanilla)",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
