@@ -43,3 +43,7 @@ Las cinco entidades (Establecimientos, Productos, Pedidos, ObservacionesAnaquel 
 ```bash
 npm test
 ```
+
+## Reglas de negocio y panel
+
+Reglas RN-01 a RN-05 como funciones puras (`js/negocio/reglas.js`), cálculo de pedidos con mayoreo y crédito (`js/negocio/calculo-pedido.js`), flujo de visita (`js/ui/visita.js`) e historial/panel de supervisión (`js/ui/panel.js`): ver [docs/reglas-negocio.md](docs/reglas-negocio.md).

@@ -1,0 +1,113 @@
+/*
+ * negocio.css — Estilos de las vistas del Integrante 4 (visita, historial y panel).
+ * Complementa css/app.css: reutiliza sus variables (--naranja, --borde, --exito…)
+ * y sus clases (.boton, .tarjeta, .lista, .vacio). Prefijos propios: .va-* y .pn-*.
+ */
+
+/* ---------- Comunes ---------- */
+
+.va-input { display: block; width: 100%; box-sizing: border-box; margin-top: 0.25rem; padding: 0.75rem;
+  font: inherit; color: var(--texto); background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: 10px; }
+.va-input:focus { outline: 2px solid var(--naranja); outline-offset: 1px; }
+
+.va-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+.va-bloqueo { display: block; color: var(--error); font-weight: 600; }
+.va-badge { font-style: normal; font-size: 0.7rem; font-weight: 700; color: #fff; background: var(--exito);
+  padding: 0.05rem 0.4rem; border-radius: 6px; }
+
+/* ---------- Ruta ---------- */
+
+#va-buscar { margin: 0 0 0.25rem; }
+.va-tienda { display: grid; gap: 0.15rem; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.va-tienda span, .va-tienda small { color: var(--texto-suave); }
+.va-tienda--actual { border: 2px solid var(--naranja); background: var(--naranja-claro); }
+.va-tienda:disabled { opacity: 0.5; cursor: not-allowed; }
+.va-tienda[data-armado] .va-tienda__extra { color: var(--error); font-weight: 700; }
+
+/* ---------- Presencia ---------- */
+
+.va-resultado { margin: 0 0 0.5rem; padding: 0.75rem; border-radius: 10px; font-weight: 600; }
+.va-resultado--ok { background: #DCFCE7; color: var(--exito); }
+.va-resultado--alerta { background: #FEF3C7; color: var(--alerta); }
+
+.va-planb { margin: 0.5rem 0 0; padding: 0.75rem; border: 1px dashed var(--alerta); border-radius: 12px; }
+.va-planb legend { padding: 0 0.4rem; font-weight: 700; color: var(--alerta); }
+.va-planb label, .va-campo { display: block; margin: 0.75rem 0; font-weight: 600; }
+
+/* ---------- Pedido ---------- */
+
+.va-productos { list-style: none; padding: 0; margin: 0.5rem 0; }
+.va-producto { display: grid; grid-template-columns: 56px 1fr 76px; gap: 0.6rem; align-items: center;
+  padding: 0.5rem; border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie); }
+.va-producto img { border-radius: 10px; background: var(--naranja-claro); object-fit: cover; }
+.va-producto__info { display: grid; gap: 0.1rem; min-width: 0; }
+.va-producto__info small { color: var(--texto-suave); font-size: 0.8rem; }
+.va-producto__precio { font-size: 0.9rem; min-height: 1.2em; }
+.va-producto--agotado { opacity: 0.55; }
+.va-cantidad { margin: 0; text-align: center; }
+
+.va-resumen { position: sticky; bottom: 0; margin-top: 0.5rem; padding: 0.75rem;
+  background: var(--naranja-claro); border: 1px solid var(--borde); border-radius: 12px; }
+.va-total { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.va-pago { margin: 0; padding: 0; border: 0; }
+.va-pago legend { margin-bottom: 0.25rem; font-weight: 700; }
+.va-pago label { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.25rem 1rem 0.25rem 0; }
+
+/* ---------- Anaquel ---------- */
+
+.va-exhibidor { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
+.va-exhibidor legend { margin-bottom: 0.4rem; font-weight: 700; }
+.va-opcion { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.6rem;
+  border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie); cursor: pointer; }
+.va-opcion span { display: grid; }
+.va-opcion small { color: var(--texto-suave); }
+.va-opcion:has(input:checked) { border: 2px solid var(--naranja); background: var(--naranja-claro); }
+.va-check { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
+.va-evidencia { display: block; width: 100%; max-height: 320px; object-fit: contain; background: #000; border-radius: 12px; }
+
+/* ---------- Cierre ---------- */
+
+.va-errores { margin: 0.75rem 0; color: var(--alerta); font-size: 0.9rem; }
+.va-errores:empty { display: none; }
+.va-errores p { margin: 0 0 0.25rem; }
+.va-errores ul { margin: 0; padding-left: 1.1rem; }
+
+/* ---------- Historial y panel ---------- */
+
+.pn-barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; }
+.pn-resumen { margin: 0; color: var(--texto-suave); font-size: 0.9rem; }
+.pn-filtro { display: grid; font-size: 0.8rem; font-weight: 600; color: var(--texto-suave); }
+.pn-filtro input, .pn-filtro select { padding: 0.5rem; font: inherit; color: var(--texto);
+  border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie); }
+
+.pn-kpi { display: grid; gap: 0.15rem; border-left: 5px solid var(--borde); }
+.pn-kpi--ok { border-left-color: var(--exito); }
+.pn-kpi--alerta { border-left-color: var(--alerta); }
+.pn-kpi--error { border-left-color: var(--error); }
+.pn-kpi__titulo { font-size: 0.8rem; font-weight: 600; color: var(--texto-suave); }
+.pn-kpi__valor { font-size: 1.35rem; }
+.pn-kpi small { font-size: 0.75rem; color: var(--texto-suave); }
+
+.pn-bitacora { margin-top: 1rem; }
+.pn-bitacora h3 { margin: 0 0 0.5rem; }
+.pn-visita summary { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.5rem; cursor: pointer; list-style: none; }
+.pn-visita summary::-webkit-details-marker { display: none; }
+.pn-hora { font-weight: 700; color: var(--naranja); }
+.pn-tienda { font-weight: 600; }
+.pn-insignias, .pn-pedido { grid-column: 2; }
+.pn-insignias { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.pn-pedido { font-size: 0.9rem; color: var(--texto-suave); }
+.pn-insignia { padding: 0.1rem 0.5rem; font-size: 0.72rem; font-weight: 700; border-radius: 999px; }
+.pn-insignia--ok { background: #DCFCE7; color: var(--exito); }
+.pn-insignia--alerta { background: #FEF3C7; color: var(--alerta); }
+.pn-insignia--error { background: #FEE2E2; color: var(--error); }
+.pn-detalle { padding-top: 0.5rem; font-size: 0.9rem; }
+.pn-detalle p { margin: 0.25rem 0; }
+.pn-items { list-style: none; margin: 0.25rem 0; padding: 0; }
+.pn-items li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; border-bottom: 1px solid var(--borde); }
+.pn-foto { max-width: 240px; margin-top: 0.4rem; border-radius: 10px; }
+.pn-id { font-size: 0.75rem; color: var(--texto-suave); word-break: break-all; }
+.pn-acciones { display: flex; justify-content: flex-end; margin-top: 0.5rem; }
+.pn-candado { font-size: 0.8rem; color: var(--texto-suave); }
+#btn-purgar[data-armado], .pn-descartar[data-armado] { border-color: var(--error); color: var(--error); }
