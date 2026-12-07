@@ -111,3 +111,30 @@
 .pn-acciones { display: flex; justify-content: flex-end; margin-top: 0.5rem; }
 .pn-candado { font-size: 0.8rem; color: var(--texto-suave); }
 #btn-purgar[data-armado], .pn-descartar[data-armado] { border-color: var(--error); color: var(--error); }
+
+/* ---------- Tarjetas de pre-permiso (geo-helper / camera-helper) ----------
+ * Los helpers pintan la tarjeta dentro de #contenedor-prepermiso, que está al
+ * inicio de la vista Visita. Sin esto, al pedir la cámara desde el anaquel la
+ * tarjeta quedaba fuera de la pantalla y parecía que el botón no hacía nada.
+ * Se muestra como ventana fija sobre la vista mientras tenga contenido. */
+#contenedor-prepermiso:not(:empty):not([hidden]) {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: rgba(28, 25, 23, 0.55);
+}
+.prepermiso-tarjeta { width: 100%; max-width: 480px; box-sizing: border-box; padding: 1.25rem;
+  background: var(--superficie); color: var(--texto); border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); }
+.prepermiso-tarjeta h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.prepermiso-tarjeta p { margin: 0.4rem 0; color: var(--texto-suave); }
+.prepermiso-botones { display: flex; gap: 0.5rem; margin-top: 1rem; }
+.prepermiso-botones .btn { flex: 1; min-height: 48px; padding: 0.75rem 1rem; font: inherit; font-weight: 700;
+  border-radius: 12px; cursor: pointer; }
+.prepermiso-botones .btn-primario { background: var(--naranja); color: #fff; border: 0; }
+.prepermiso-botones .btn-secundario { background: var(--superficie); color: var(--naranja); border: 2px solid var(--naranja); }
+
+/* Controles de la cámara: al abrirla se desplaza la vista hasta ellos, dejando
+ * espacio para que la barra de navegación inferior no tape "Capturar". */
+#contenedor-camara { scroll-margin-bottom: 6rem; }
+#va-camara-controles { justify-content: center; margin: 0; padding: 0.75rem; }

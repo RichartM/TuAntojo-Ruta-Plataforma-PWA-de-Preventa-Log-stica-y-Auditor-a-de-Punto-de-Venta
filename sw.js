@@ -77,9 +77,18 @@ var APP_SHELL_OPCIONAL = [
 
 /* ================================ INSTALL ================================ */
 
+/**
+ * Petición que ignora la caché HTTP del navegador (cache: 'reload').
+ * GitHub Pages responde con max-age=600: sin esto, una versión nueva del SW
+ * podía precachear archivos viejos que el navegador aún tenía guardados.
+ */
+function sinCacheHttp(ruta) {
+  return new Request(ruta, { cache: 'reload' });
+}
+
 function precacheOpcional(cache) {
   return Promise.all(APP_SHELL_OPCIONAL.map(function (ruta) {
-    return cache.add(ruta).catch(function () {
+    return cache.add(sinCacheHttp(ruta)).catch(function () {
       console.warn('[SW] No se precacheó (aún no existe):', ruta);
     });
   }));
@@ -89,7 +98,7 @@ self.addEventListener('install', function (evento) {
   evento.waitUntil(
     caches.open(CACHE_APP_SHELL)
       .then(function (cache) {
-        return cache.addAll(APP_SHELL).then(function () {
+        return cache.addAll(APP_SHELL.map(sinCacheHttp)).then(function () {
           return precacheOpcional(cache);
         });
       })

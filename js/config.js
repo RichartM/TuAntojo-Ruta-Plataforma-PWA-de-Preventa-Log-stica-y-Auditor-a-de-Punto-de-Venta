@@ -20,7 +20,7 @@
      * Versión del App Shell. Subirla en cada despliegue que cambie
      * archivos precacheados: el evento activate borra las cachés viejas.
      */
-    VERSION: 'v1.2.0',
+    VERSION: 'v1.3.0',
 
     /** Backend REST propio (Integrante 2/3 lo consumen). */
     API_BASE: (function () {

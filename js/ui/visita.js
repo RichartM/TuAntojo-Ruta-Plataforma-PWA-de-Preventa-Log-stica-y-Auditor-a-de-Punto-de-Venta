@@ -482,6 +482,21 @@
     if (zona) { zona.innerHTML = htmlFoto(); }
   }
 
+  /**
+   * Lleva a la vista el video y el botón "Capturar". Se espera a que el video
+   * tenga su tamaño real (loadedmetadata): antes mide 0 px y el desplazamiento
+   * se quedaba corto en pantallas pequeñas.
+   */
+  function llevarCamaraALaVista() {
+    if (!el.camara || typeof el.camara.scrollIntoView !== 'function') { return; }
+    function desplazar() { el.camara.scrollIntoView({ behavior: 'smooth', block: 'end' }); }
+    if (el.video && el.video.videoHeight === 0) {
+      el.video.addEventListener('loadedmetadata', desplazar, { once: true });
+    } else {
+      desplazar();
+    }
+  }
+
   function guardarFoto(base64) {
     estado.observacion.evidenciaFotoBase64 = base64; // JPEG ≤ 800 px, calidad 0.7 (RN-06, camera-helper)
     detenerCamara();
@@ -509,7 +524,7 @@
         }
         asegurarControlesCamara();
         mostrarCamara(true);
-        return Cam.iniciar(el.video);
+        return Cam.iniciar(el.video).then(llevarCamaraALaVista);
       })
       .catch(function (err) {
         detenerCamara();
