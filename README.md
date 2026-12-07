@@ -19,6 +19,17 @@ tests/         Pruebas (node --test)
 views/         Vistas HTML
 ```
 
+## Arquitectura base PWA
+
+App Shell, `manifest.json`, Service Worker con estrategias de caché (Cache First con TTL, FIFO de imágenes, Network First para historial), instalación en Android/iOS y gestión de cuota: ver [docs/arquitectura-pwa.md](docs/arquitectura-pwa.md).
+
+Para probar en local (el SW necesita HTTPS o `localhost`):
+
+```bash
+python3 -m http.server 8080
+# abrir http://localhost:8080/
+```
+
 ## Objetos de negocio
 
 Las cinco entidades (Establecimientos, Productos, Pedidos, ObservacionesAnaquel y RegistroVisita), el documento del Outbox y el esquema de IndexedDB/Cache API están documentados en [docs/modelo-datos.md](docs/modelo-datos.md).
