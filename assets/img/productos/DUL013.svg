@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Camote poblano">
+<rect width="200" height="200" rx="24" fill="#D35400"/>
+<circle cx="100" cy="82" r="46" fill="#fff" fill-opacity=".9"/>
+<text x="100" y="98" font-family="Arial,sans-serif" font-size="40" font-weight="700" text-anchor="middle" fill="#D35400">CP</text>
+<text x="100" y="156" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="middle" fill="#fff">Camote poblano</text>
+<text x="100" y="178" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="middle" fill="#fff"></text>
+</svg>

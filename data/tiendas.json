@@ -1,0 +1,12 @@
+[
+  { "idTienda": "T001", "nombreTienda": "Abarrotes Demo (sitio de la defensa)", "propietario": "Equipo TuAntojo", "direccion": "Ajustar a la dirección donde se hará la demostración", "latitudRef": 18.9220, "longitudRef": -99.2340, "limiteCredito": 1500, "activo": true },
+  { "idTienda": "T002", "nombreTienda": "Abarrotes Doña Lupita", "propietario": "Guadalupe Hernández", "direccion": "Calle Morelos 45, Col. Centro", "latitudRef": 18.9186, "longitudRef": -99.2342, "limiteCredito": 800, "activo": true },
+  { "idTienda": "T003", "nombreTienda": "Miscelánea El Güero", "propietario": "Jorge Salgado", "direccion": "Av. Emiliano Zapata 210, Col. Tlaltenango", "latitudRef": 18.9395, "longitudRef": -99.2410, "limiteCredito": 2500, "activo": true },
+  { "idTienda": "T004", "nombreTienda": "Tienda La Esperanza", "propietario": "María Ocampo", "direccion": "Mercado Adolfo López Mateos, local 112", "latitudRef": 18.9248, "longitudRef": -99.2297, "limiteCredito": 1200, "activo": true },
+  { "idTienda": "T005", "nombreTienda": "Abarrotes Los Compadres", "propietario": "Ramiro Díaz", "direccion": "Calle Galeana 8, Col. Acapantzingo", "latitudRef": 18.9046, "longitudRef": -99.2312, "limiteCredito": 500, "activo": true },
+  { "idTienda": "T006", "nombreTienda": "Dulcería y Abarrotes San Antón", "propietario": "Patricia Rojas", "direccion": "Calle Salto de San Antón 3, Col. San Antón", "latitudRef": 18.9172, "longitudRef": -99.2467, "limiteCredito": 3000, "activo": true },
+  { "idTienda": "T007", "nombreTienda": "Miscelánea Chela", "propietario": "Graciela Flores", "direccion": "Camino Real 77, Col. Ocotepec", "latitudRef": 18.9611, "longitudRef": -99.2205, "limiteCredito": 0, "activo": true },
+  { "idTienda": "T008", "nombreTienda": "Tienda El Paraíso", "propietario": "Efraín Torres", "direccion": "Av. Universidad 150, Col. Chamilpa", "latitudRef": 18.9800, "longitudRef": -99.2400, "limiteCredito": 1000, "activo": true },
+  { "idTienda": "T009", "nombreTienda": "Abarrotes La Morelense", "propietario": "Leticia Bahena", "direccion": "Calle Álvaro Obregón 19, Jiutepec", "latitudRef": 18.8818, "longitudRef": -99.1772, "limiteCredito": 2000, "activo": true },
+  { "idTienda": "T010", "nombreTienda": "Miscelánea Don Beto (cerrada)", "propietario": "Alberto Pineda", "direccion": "Calle Hidalgo 5, Temixco", "latitudRef": 18.8540, "longitudRef": -99.2280, "limiteCredito": 700, "activo": false }
+]

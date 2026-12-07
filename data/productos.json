@@ -1,0 +1,17 @@
+[
+  { "sku": "DUL001", "nombre": "Mazapán de cacahuate", "categoria": "cacahuate", "precioUnitario": 6.00, "precioMayoreo": 4.80, "minimoMayoreo": 24, "imagenUrl": "./assets/img/productos/DUL001.svg", "stockDisponible": 500 },
+  { "sku": "DUL002", "nombre": "Palanqueta de cacahuate", "categoria": "cacahuate", "precioUnitario": 12.00, "precioMayoreo": 9.50, "minimoMayoreo": 12, "imagenUrl": "./assets/img/productos/DUL002.svg", "stockDisponible": 200 },
+  { "sku": "DUL003", "nombre": "Alegría de amaranto", "categoria": "amaranto", "precioUnitario": 10.00, "precioMayoreo": 8.00, "minimoMayoreo": 12, "imagenUrl": "./assets/img/productos/DUL003.svg", "stockDisponible": 300 },
+  { "sku": "DUL004", "nombre": "Cocada horneada", "categoria": "coco", "precioUnitario": 15.00, "precioMayoreo": 12.00, "minimoMayoreo": 10, "imagenUrl": "./assets/img/productos/DUL004.svg", "stockDisponible": 150 },
+  { "sku": "DUL005", "nombre": "Jamoncillo de leche", "categoria": "leche", "precioUnitario": 14.00, "precioMayoreo": 11.50, "minimoMayoreo": 10, "imagenUrl": "./assets/img/productos/DUL005.svg", "stockDisponible": 120 },
+  { "sku": "DUL006", "nombre": "Glorias de nuez", "categoria": "leche", "precioUnitario": 18.00, "precioMayoreo": 15.00, "minimoMayoreo": 10, "imagenUrl": "./assets/img/productos/DUL006.svg", "stockDisponible": 100 },
+  { "sku": "DUL007", "nombre": "Obleas con cajeta", "categoria": "leche", "precioUnitario": 8.00, "precioMayoreo": 6.50, "minimoMayoreo": 20, "imagenUrl": "./assets/img/productos/DUL007.svg", "stockDisponible": 250 },
+  { "sku": "DUL008", "nombre": "Tamarindo enchilado", "categoria": "enchilados", "precioUnitario": 7.00, "precioMayoreo": 5.50, "minimoMayoreo": 20, "imagenUrl": "./assets/img/productos/DUL008.svg", "stockDisponible": 400 },
+  { "sku": "DUL009", "nombre": "Borrachitos", "categoria": "tradicionales", "precioUnitario": 16.00, "precioMayoreo": 13.00, "minimoMayoreo": 10, "imagenUrl": "./assets/img/productos/DUL009.svg", "stockDisponible": 90 },
+  { "sku": "DUL010", "nombre": "Muéganos", "categoria": "tradicionales", "precioUnitario": 9.00, "precioMayoreo": 7.20, "minimoMayoreo": 15, "imagenUrl": "./assets/img/productos/DUL010.svg", "stockDisponible": 180 },
+  { "sku": "DUL011", "nombre": "Ate de membrillo", "categoria": "frutas", "precioUnitario": 20.00, "precioMayoreo": 16.50, "minimoMayoreo": 8, "imagenUrl": "./assets/img/productos/DUL011.svg", "stockDisponible": 80 },
+  { "sku": "DUL012", "nombre": "Pepitoria", "categoria": "semillas", "precioUnitario": 11.00, "precioMayoreo": 9.00, "minimoMayoreo": 12, "imagenUrl": "./assets/img/productos/DUL012.svg", "stockDisponible": 160 },
+  { "sku": "DUL013", "nombre": "Camote poblano", "categoria": "frutas", "precioUnitario": 13.00, "precioMayoreo": 10.50, "minimoMayoreo": 10, "imagenUrl": "./assets/img/productos/DUL013.svg", "stockDisponible": 110 },
+  { "sku": "DUL014", "nombre": "Chilacayote cristalizado", "categoria": "frutas", "precioUnitario": 22.00, "precioMayoreo": 18.00, "minimoMayoreo": 6, "imagenUrl": "./assets/img/productos/DUL014.svg", "stockDisponible": 60 },
+  { "sku": "DUL015", "nombre": "Cacahuate garapiñado", "categoria": "cacahuate", "precioUnitario": 10.00, "precioMayoreo": 8.00, "minimoMayoreo": 15, "imagenUrl": "./assets/img/productos/DUL015.svg", "stockDisponible": 220 }
+]
