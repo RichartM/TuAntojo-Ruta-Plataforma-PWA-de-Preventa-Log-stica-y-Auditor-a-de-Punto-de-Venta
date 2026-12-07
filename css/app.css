@@ -1,0 +1,171 @@
+/* TuAntojo Ruta – Estilos del App Shell (mobile first) */
+
+:root {
+  --naranja: #C2410C;
+  --naranja-claro: #FFEDD5;
+  --rosa: #DB2777;
+  --fondo: #FFF7ED;
+  --superficie: #FFFFFF;
+  --texto: #1C1917;
+  --texto-suave: #57534E;
+  --borde: #E7E5E4;
+  --exito: #15803D;
+  --alerta: #B45309;
+  --error: #B91C1C;
+  --radio: 14px;
+  --sombra: 0 1px 3px rgba(28, 25, 23, 0.08), 0 4px 12px rgba(28, 25, 23, 0.06);
+  --alto-nav: 64px;
+  --seguro-abajo: env(safe-area-inset-bottom, 0px);
+  --seguro-arriba: env(safe-area-inset-top, 0px);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: calc(var(--alto-nav) + var(--seguro-abajo));
+}
+
+[hidden] { display: none !important; }
+
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+h2 { font-size: 1.35rem; margin-bottom: 0.25rem; }
+h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+
+.saltar {
+  position: absolute; left: -999px; top: 0;
+  background: var(--texto); color: #fff; padding: 0.5rem 1rem; z-index: 100;
+}
+.saltar:focus { left: 0.5rem; }
+
+/* ---------- Encabezado ---------- */
+.barra {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: calc(0.75rem + var(--seguro-arriba)) 1rem 0.75rem;
+  background: linear-gradient(135deg, #EA580C, var(--rosa));
+  color: #fff;
+}
+.barra__marca { display: flex; align-items: center; gap: 0.6rem; }
+.barra__marca img { border-radius: 10px; background: rgba(255, 255, 255, 0.15); }
+.barra__titulo { font-size: 1.1rem; }
+.barra__sub { margin: 0; font-size: 0.8rem; opacity: 0.9; }
+.barra__acciones { display: flex; align-items: center; gap: 0.5rem; }
+
+.estado-red {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.75rem; font-weight: 600;
+  background: rgba(255, 255, 255, 0.18); padding: 0.3rem 0.6rem; border-radius: 999px;
+}
+.estado-red__punto { width: 8px; height: 8px; border-radius: 50%; background: #86EFAC; }
+.estado-red--offline .estado-red__punto { background: #FCA5A5; }
+
+/* ---------- Selector de rol ---------- */
+.selector-rol {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem;
+  margin: 0.75rem 1rem 0; padding: 0.25rem;
+  background: var(--naranja-claro); border-radius: 999px;
+}
+.selector-rol__opcion {
+  border: 0; background: transparent; padding: 0.5rem; border-radius: 999px;
+  font: inherit; font-weight: 600; color: var(--naranja); cursor: pointer;
+}
+.selector-rol__opcion[aria-checked="true"] { background: var(--superficie); box-shadow: var(--sombra); }
+
+/* ---------- Contenido ---------- */
+.contenido { padding: 1rem; max-width: 720px; margin: 0 auto; outline: none; }
+.vista { display: grid; gap: 0.75rem; }
+.vista__ayuda { margin: 0; color: var(--texto-suave); }
+
+.tarjeta {
+  background: var(--superficie); border: 1px solid var(--borde);
+  border-radius: var(--radio); padding: 1rem; box-shadow: var(--sombra);
+}
+.lista { display: grid; gap: 0.5rem; }
+.vacio { color: var(--texto-suave); font-size: 0.9rem; margin: 0; }
+.indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
+
+.camara { margin-top: 0.75rem; border-radius: var(--radio); overflow: hidden; background: #000; }
+.camara video { display: block; width: 100%; max-height: 50vh; object-fit: cover; }
+
+.cuota { margin-bottom: 0.75rem; }
+.cuota__barra { height: 10px; border-radius: 999px; background: var(--borde); overflow: hidden; margin-top: 0.4rem; }
+.cuota__uso { height: 100%; background: var(--exito); transition: width 0.3s; }
+.cuota__uso--alto { background: var(--alerta); }
+.version { color: var(--texto-suave); font-size: 0.8rem; text-align: center; }
+
+/* ---------- Botones ---------- */
+.boton {
+  font: inherit; font-weight: 600; border-radius: 10px; padding: 0.65rem 1rem;
+  border: 1px solid transparent; cursor: pointer; min-height: 44px;
+}
+.boton:disabled { opacity: 0.5; cursor: not-allowed; }
+.boton--primario { background: var(--naranja); color: #fff; }
+.boton--secundario { background: var(--superficie); color: var(--naranja); border-color: var(--naranja); }
+.boton--claro { background: #fff; color: var(--naranja); min-height: 34px; padding: 0.35rem 0.8rem; }
+.boton--bloque { width: 100%; }
+.boton:focus-visible, .navegacion__item:focus-visible, .selector-rol__opcion:focus-visible {
+  outline: 3px solid #FDBA74; outline-offset: 2px;
+}
+
+/* ---------- Navegación inferior ---------- */
+.navegacion {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; justify-content: space-around;
+  height: calc(var(--alto-nav) + var(--seguro-abajo));
+  padding-bottom: var(--seguro-abajo);
+  background: var(--superficie); border-top: 1px solid var(--borde);
+}
+.navegacion__item {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--texto-suave); text-decoration: none; font-weight: 600; font-size: 0.85rem;
+}
+.navegacion__item[aria-current="page"] { color: var(--naranja); box-shadow: inset 0 3px 0 var(--naranja); }
+
+/* ---------- Avisos ---------- */
+.avisos {
+  position: fixed; left: 1rem; right: 1rem;
+  bottom: calc(var(--alto-nav) + var(--seguro-abajo) + 0.75rem);
+  display: grid; gap: 0.5rem; z-index: 20; pointer-events: none;
+}
+.aviso {
+  pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  background: var(--texto); color: #fff; padding: 0.75rem 1rem; border-radius: 12px;
+  box-shadow: var(--sombra); animation: entrar 0.2s ease-out;
+}
+.aviso button { background: transparent; color: #FDBA74; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+@keyframes entrar { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- Instrucciones de instalación iOS ---------- */
+.modal {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(28, 25, 23, 0.5);
+}
+.modal__panel {
+  width: 100%; max-width: 480px; background: var(--superficie);
+  border-radius: 20px 20px 0 0; padding: 1.25rem 1.25rem calc(1.25rem + var(--seguro-abajo));
+}
+.modal__pasos { padding-left: 1.25rem; line-height: 1.6; }
+.icono-compartir {
+  display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.15em;
+  border: 2px solid var(--naranja); border-top: 0; border-radius: 0 0 4px 4px; position: relative;
+}
+.icono-compartir::before {
+  content: "↑"; position: absolute; left: 50%; top: -0.75em; transform: translateX(-50%);
+  color: var(--naranja); font-weight: 700; font-size: 0.9em;
+}
+
+@media (min-width: 720px) {
+  .navegacion { left: 50%; transform: translateX(-50%); max-width: 720px; border-radius: 16px 16px 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
