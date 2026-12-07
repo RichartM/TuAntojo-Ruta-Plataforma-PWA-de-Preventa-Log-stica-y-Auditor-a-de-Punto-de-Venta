@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TuAntojo Ruta</title>
+  <meta name="description" content="Preventa, logística y auditoría de punto de venta para TuAntojo, funciona sin conexión.">
+  <meta name="theme-color" content="#C2410C">
+
+  <!-- Instalabilidad: Android/Chrome -->
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png">
+
+  <!-- Instalabilidad: iOS/Safari -->
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TuAntojo">
+
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body data-rol="preventista">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <!-- ===================== APP SHELL: ENCABEZADO ===================== -->
+  <header class="barra">
+    <div class="barra__marca">
+      <img src="./assets/icons/icon-192.png" alt="" width="36" height="36">
+      <div>
+        <h1 class="barra__titulo">TuAntojo Ruta</h1>
+        <p class="barra__sub" id="texto-rol">Preventista</p>
+      </div>
+    </div>
+
+    <div class="barra__acciones">
+      <span class="estado-red" id="estado-red" role="status" aria-live="polite">
+        <span class="estado-red__punto"></span><span class="estado-red__texto">En línea</span>
+      </span>
+      <button type="button" class="boton boton--claro" id="btn-instalar" hidden>Instalar</button>
+    </div>
+  </header>
+
+  <!-- Selector de rol operativo -->
+  <div class="selector-rol" role="radiogroup" aria-label="Rol operativo">
+    <button type="button" role="radio" class="selector-rol__opcion" data-rol="preventista" aria-checked="true">Preventista</button>
+    <button type="button" role="radio" class="selector-rol__opcion" data-rol="supervisor" aria-checked="false">Supervisor</button>
+  </div>
+
+  <!-- ===================== APP SHELL: CONTENIDO ===================== -->
+  <main id="contenido" class="contenido" tabindex="-1">
+
+    <!-- Preventista: ruta del día -->
+    <section class="vista" data-vista="ruta" data-rol-vista="preventista" aria-labelledby="t-ruta">
+      <h2 id="t-ruta">Ruta del día</h2>
+      <p class="vista__ayuda">Selecciona la tienda que vas a visitar.</p>
+      <div id="lista-tiendas" class="lista" aria-live="polite">
+        <p class="vacio">Cargando tiendas…</p>
+      </div>
+    </section>
+
+    <!-- Preventista: visita en curso -->
+    <section class="vista" data-vista="visita" data-rol-vista="preventista" aria-labelledby="t-visita" hidden>
+      <h2 id="t-visita">Visita</h2>
+      <div id="contenedor-prepermiso"></div>
+
+      <div class="tarjeta" id="bloque-ubicacion">
+        <h3>1. Evidencia de presencia</h3>
+        <div id="estado-ubicacion" class="vacio">Sin ubicación registrada.</div>
+      </div>
+
+      <div class="tarjeta" id="bloque-pedido">
+        <h3>2. Pedido</h3>
+        <div id="form-pedido"></div>
+      </div>
+
+      <div class="tarjeta" id="bloque-anaquel">
+        <h3>3. Anaquel</h3>
+        <div id="form-anaquel"></div>
+        <div class="camara" id="contenedor-camara" hidden>
+          <!-- iOS: playsinline + muted permiten reproducir sin pantalla completa -->
+          <video id="camara-preview" autoplay playsinline muted></video>
+        </div>
+      </div>
+
+      <button type="button" class="boton boton--primario boton--bloque" id="btn-cerrar-visita" disabled>Cerrar visita</button>
+    </section>
+
+    <!-- Preventista: historial (Network First) -->
+    <section class="vista" data-vista="historial" data-rol-vista="preventista" aria-labelledby="t-historial" hidden>
+      <h2 id="t-historial">Historial</h2>
+      <div id="lista-historial" class="lista" aria-live="polite">
+        <p class="vacio">Aún no hay visitas registradas.</p>
+      </div>
+      <button type="button" class="boton boton--secundario" id="btn-purgar" hidden>Purgar historial sincronizado</button>
+    </section>
+
+    <!-- Supervisor: tablero -->
+    <section class="vista" data-vista="panel" data-rol-vista="supervisor" aria-labelledby="t-panel" hidden>
+      <h2 id="t-panel">Panel del día</h2>
+      <div id="panel-indicadores" class="indicadores"></div>
+    </section>
+
+    <!-- Común: almacenamiento -->
+    <section class="vista" data-vista="ajustes" data-rol-vista="todos" aria-labelledby="t-ajustes" hidden>
+      <h2 id="t-ajustes">Almacenamiento</h2>
+      <div class="tarjeta">
+        <div id="estado-cuota" class="cuota">Calculando espacio…</div>
+        <button type="button" class="boton boton--secundario" id="btn-limpiar-cache">Liberar espacio de imágenes</button>
+      </div>
+      <p class="version">Versión <span id="version-app"></span></p>
+    </section>
+  </main>
+
+  <!-- ===================== APP SHELL: NAVEGACIÓN ===================== -->
+  <nav class="navegacion" aria-label="Principal">
+    <a href="#ruta" class="navegacion__item" data-rol-vista="preventista">Ruta</a>
+    <a href="#visita" class="navegacion__item" data-rol-vista="preventista">Visita</a>
+    <a href="#historial" class="navegacion__item" data-rol-vista="preventista">Historial</a>
+    <a href="#panel" class="navegacion__item" data-rol-vista="supervisor" hidden>Panel</a>
+    <a href="#ajustes" class="navegacion__item" data-rol-vista="todos">Ajustes</a>
+  </nav>
+
+  <!-- Avisos breves -->
+  <div class="avisos" id="avisos" aria-live="polite"></div>
+
+  <!-- Orden de carga: configuración → negocio → helpers (Integrantes 2 y 3) → app -->
+  <script src="./js/config.js"></script>
+  <script src="./js/negocio/enums.js"></script>
+  <script src="./js/negocio/validadores.js"></script>
+  <script src="./js/negocio/esquema-datos.js"></script>
+  <script src="./js/negocio/modelos/establecimiento.js"></script>
+  <script src="./js/negocio/modelos/producto.js"></script>
+  <script src="./js/negocio/modelos/pedido.js"></script>
+  <script src="./js/negocio/modelos/observacion-anaquel.js"></script>
+  <script src="./js/negocio/modelos/registro-visita.js"></script>
+  <script src="./js/negocio/modelos/visita-outbox.js"></script>
+  <script src="./js/app.js"></script>
+  <script src="./js/core/instalacion.js"></script>
+  <script src="./js/core/almacenamiento.js"></script>
+</body>
+</html>
