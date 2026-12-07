@@ -37,6 +37,7 @@ var APP_SHELL = [
   './css/app.css',
   './js/config.js',
   './js/app.js',
+  './js/core/instalacion.js',
   './views/offline.html',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
