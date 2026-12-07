@@ -1,16 +1,19 @@
 /**
- * panel.js — Panel de supervisión (Integrante 4).
+ * panel.js — Bitácora de visitas y panel de supervisión (Integrante 4).
  *
- * Pinta dentro de #vista-panel:
- *   - Indicadores operativos del día (visitas, venta, crédito/contado,
- *     geocerca, estado de exhibidores, cola de sincronización).
- *   - Bitácora de visitas con su estatus (pendiente / sincronizado / error).
- *   - Acción global "Purgar historial sincronizado" (RN-07): las visitas
- *     sincronizadas no se pueden editar ni borrar una por una.
+ * Se monta sobre el App Shell de develop (index.html):
+ *   Vista "historial" (preventista) → #lista-historial + #btn-purgar
+ *     Bitácora de todas las visitas del Outbox con su estatus. Las
+ *     sincronizadas son inmutables (RN-07): sin acciones individuales,
+ *     sólo la acción global "Purgar historial sincronizado".
+ *   Vista "panel" (supervisor) → #panel-indicadores
+ *     Indicadores operativos del día seleccionado y su bitácora.
  *
- * Se refresca con el evento 'visitas-actualizadas' y con los mensajes
+ * Lee documentos VisitaOutbox (registroVisita / pedido / observacionAnaquel).
+ * Se refresca con 'visitas-actualizadas', 'vista-cambiada' y los mensajes
  * del Service Worker (SYNC_COMPLETADO, VISITA_SINCRONIZADA).
- * Depende de (contrato): DB, Catalogo, Reglas. Se expone como self.Panel.
+ * Depende de (contrato): DB, App; opcionales: Catalogo, Reglas, SyncManager.
+ * Se expone como self.Panel.
  */
 (function (global) {
   'use strict';
@@ -34,7 +37,7 @@
     invadido: { texto: 'Invadido', clase: 'error' }
   };
 
-  var raiz = null;
+  var el = {};
   var estado = {
     fecha: hoy(),
     filtro: 'todos',
@@ -42,8 +45,7 @@
     tiendasPorId: {},
     productosPorSku: {},
     cargando: false,
-    recargaPendiente: false,
-    aviso: null
+    recargaPendiente: false
   };
 
   /* ======================= Utilidades ======================= */
@@ -79,8 +81,17 @@
 
   function insignia(mapa, valor) {
     var info = mapa[valor];
-    if (!info) { return '<span class="pn-insignia">—</span>'; }
+    if (!info) { return ''; }
     return '<span class="pn-insignia pn-insignia--' + info.clase + '">' + esc(info.texto) + '</span>';
+  }
+
+  function avisar(texto) {
+    if (global.App && typeof global.App.avisar === 'function') { global.App.avisar(texto); }
+  }
+
+  function requiere(nombre) {
+    if (global[nombre]) { return Promise.resolve(global[nombre]); }
+    return Promise.reject(new Error('El módulo ' + nombre + ' todavía no está disponible.'));
   }
 
   function etiquetaMotivo(valor) {
@@ -91,33 +102,41 @@
     return valor;
   }
 
-  function requiere(nombre) {
-    if (global[nombre]) { return Promise.resolve(global[nombre]); }
-    return Promise.reject(new Error('El módulo ' + nombre + ' todavía no está disponible.'));
+  /* ---------- Lectura del documento VisitaOutbox ---------- */
+
+  function registro(v) {
+    return v.registroVisita || v;
+  }
+
+  function observacionDe(v) {
+    return v.observacionAnaquel || v.observacion || null;
+  }
+
+  function tienePedido(v) {
+    return !!(v.pedido && v.pedido.items && v.pedido.items.length);
   }
 
   /* ======================= Indicadores ======================= */
 
   /**
-   * Calcula los indicadores de un conjunto de visitas.
-   * Función pura: se puede probar sin DOM.
+   * Indicadores de un conjunto de visitas. Función pura (se puede probar sin DOM).
    */
   function calcularIndicadores(visitas) {
     var ind = {
       visitas: visitas.length,
       enSitio: 0, fueraRango: 0, manual: 0,
-      pedidos: 0, ventaTotal: 0, ventaContado: 0, ventaCredito: 0, piezas: 0,
+      pedidos: 0, ventaTotal: 0, ventaContado: 0, ventaCredito: 0, piezas: 0, ticketPromedio: 0,
       exhibidor: { optimo: 0, parcial: 0, vacio: 0, invadido: 0 },
       conFoto: 0, mantenimiento: 0,
-      pendientes: 0, sincronizadas: 0, errores: 0,
-      ticketPromedio: 0
+      pendientes: 0, sincronizadas: 0, errores: 0
     };
     visitas.forEach(function (v) {
-      if (v.validacionGeocerca === 'en_sitio') { ind.enSitio++; }
-      else if (v.validacionGeocerca === 'fuera_rango') { ind.fueraRango++; }
-      else if (v.validacionGeocerca === 'manual') { ind.manual++; }
+      var geo = registro(v).validacionGeocerca;
+      if (geo === 'en_sitio') { ind.enSitio++; }
+      else if (geo === 'fuera_rango') { ind.fueraRango++; }
+      else if (geo === 'manual') { ind.manual++; }
 
-      if (v.pedido && v.pedido.items && v.pedido.items.length) {
+      if (tienePedido(v)) {
         ind.pedidos++;
         ind.ventaTotal += v.pedido.totalPedido;
         if (v.pedido.metodoPago === 'credito') { ind.ventaCredito += v.pedido.totalPedido; }
@@ -125,7 +144,7 @@
         v.pedido.items.forEach(function (i) { ind.piezas += i.cantidad; });
       }
 
-      var obs = v.observacion;
+      var obs = observacionDe(v);
       if (obs) {
         if (ind.exhibidor.hasOwnProperty(obs.estadoExhibidor)) { ind.exhibidor[obs.estadoExhibidor]++; }
         if (obs.evidenciaFotoBase64) { ind.conFoto++; }
@@ -136,163 +155,178 @@
       else if (v.estatusSync === 'error') { ind.errores++; }
       else { ind.pendientes++; }
     });
-    ind.ventaTotal = Math.round(ind.ventaTotal * 100) / 100;
-    ind.ventaContado = Math.round(ind.ventaContado * 100) / 100;
-    ind.ventaCredito = Math.round(ind.ventaCredito * 100) / 100;
+    ['ventaTotal', 'ventaContado', 'ventaCredito'].forEach(function (k) {
+      ind[k] = Math.round((ind[k] + Number.EPSILON) * 100) / 100;
+    });
     ind.ticketPromedio = ind.pedidos ? Math.round((ind.ventaTotal / ind.pedidos) * 100) / 100 : 0;
     return ind;
   }
 
-  /* ======================= Pintado ======================= */
-
-  function visitasDelDia() {
-    return estado.visitas.filter(function (v) { return fechaLocal(v.fechaCreacion) === estado.fecha; });
-  }
-
-  function tarjeta(titulo, valor, detalle, clase) {
-    return '<div class="pn-kpi' + (clase ? ' pn-kpi--' + clase : '') + '">' +
-      '<span class="pn-kpi-titulo">' + esc(titulo) + '</span>' +
-      '<strong class="pn-kpi-valor">' + esc(valor) + '</strong>' +
-      (detalle ? '<small>' + esc(detalle) + '</small>' : '') +
-      '</div>';
-  }
-
-  function htmlIndicadores(ind, colaGlobal) {
-    var auditoria = ind.exhibidor.vacio + ind.exhibidor.invadido;
-    return '<div class="pn-kpis">' +
-      tarjeta('Visitas', ind.visitas, ind.enSitio + ' en sitio · ' + ind.fueraRango + ' fuera · ' + ind.manual + ' manual') +
-      tarjeta('Venta del día', moneda(ind.ventaTotal), ind.pedidos + ' pedidos · ticket ' + moneda(ind.ticketPromedio)) +
-      tarjeta('Contado / Crédito', moneda(ind.ventaContado) + ' / ' + moneda(ind.ventaCredito), ind.piezas + ' piezas') +
-      tarjeta('Exhibidores con alerta', auditoria, ind.exhibidor.vacio + ' vacíos · ' + ind.exhibidor.invadido + ' invadidos', auditoria ? 'error' : '') +
-      tarjeta('Mantenimiento', ind.mantenimiento, ind.conFoto + ' visitas con foto', ind.mantenimiento ? 'alerta' : '') +
-      tarjeta('Por sincronizar', colaGlobal.pendientes + colaGlobal.errores,
-        colaGlobal.pendientes + ' pendientes · ' + colaGlobal.errores + ' con error (todas las fechas)',
-        colaGlobal.errores ? 'error' : (colaGlobal.pendientes ? 'alerta' : 'ok')) +
-      '</div>';
-  }
+  /* ======================= Bitácora ======================= */
 
   function htmlDetalle(v) {
+    var rv = registro(v);
+    var obs = observacionDe(v);
     var partes = [];
-    if (v.coordenadas) {
-      partes.push('<p>Coordenadas: ' + v.coordenadas.lat.toFixed(5) + ', ' + v.coordenadas.lng.toFixed(5) +
-        ' (±' + Math.round(v.coordenadas.precisionMetros) + ' m)</p>');
+    if (rv.coordenadas) {
+      partes.push('<p>Coordenadas ' + rv.coordenadas.lat.toFixed(5) + ', ' + rv.coordenadas.lng.toFixed(5) +
+        ' (±' + Math.round(rv.coordenadas.precisionMetros) + ' m)' +
+        (rv.distanciaMetros !== null && rv.distanciaMetros !== undefined ? ' · a ' + rv.distanciaMetros + ' m de la tienda' : '') + '</p>');
     }
-    if (v.justificacionManual) {
-      partes.push('<p>Justificación manual: ' + esc(etiquetaMotivo(v.justificacionManual)) + '</p>');
+    if (rv.justificacionManual) {
+      partes.push('<p>Justificación manual: ' + esc(etiquetaMotivo(rv.justificacionManual)) + '</p>');
     }
-    if (v.pedido && v.pedido.items.length) {
+    if (tienePedido(v)) {
       partes.push('<ul class="pn-items">' + v.pedido.items.map(function (i) {
         var p = estado.productosPorSku[i.sku];
-        return '<li>' + i.cantidad + ' × ' + esc(p ? p.nombre : i.sku) + ' @ ' + moneda(i.precioAplicado) +
-          '<span>' + moneda(i.subtotal) + '</span></li>';
+        return '<li><span>' + i.cantidad + ' × ' + esc(p ? p.nombre : i.sku) + ' @ ' + moneda(i.precioAplicado) +
+          '</span><span>' + moneda(i.subtotal) + '</span></li>';
       }).join('') + '</ul>');
     }
-    if (v.observacion && v.observacion.comentarios) {
-      partes.push('<p>Comentarios: ' + esc(v.observacion.comentarios) + '</p>');
+    if (obs && obs.requiereMantenimiento) { partes.push('<p>El exhibidor requiere mantenimiento.</p>'); }
+    if (obs && obs.comentarios) { partes.push('<p>Comentarios: ' + esc(obs.comentarios) + '</p>'); }
+    if (obs && obs.evidenciaFotoBase64) {
+      partes.push('<img class="pn-foto" src="' + esc(obs.evidenciaFotoBase64) + '" alt="Evidencia del exhibidor" loading="lazy">');
     }
-    if (v.observacion && v.observacion.evidenciaFotoBase64) {
-      partes.push('<img class="pn-foto" src="' + esc(v.observacion.evidenciaFotoBase64) + '" alt="Evidencia del exhibidor" loading="lazy">');
-    }
+    if (v.ultimoError) { partes.push('<p class="va-bloqueo">Último error: ' + esc(v.ultimoError) + '</p>'); }
     partes.push('<p class="pn-id">' + esc(v.idVisita) + (v.intentos ? ' · ' + v.intentos + ' intentos' : '') + '</p>');
     return partes.join('');
   }
 
   function htmlAcciones(v) {
     if (v.estatusSync === 'sincronizado') {
-      return '<span class="pn-candado" title="RN-07: registro sincronizado inmutable">🔒 Inmutable</span>';
+      return '<span class="pn-candado" title="RN-07: registro sincronizado inmutable">🔒 Sincronizada: no editable</span>';
     }
-    return '<button type="button" class="pn-btn pn-btn--peligro" data-accion="descartar" data-id="' + esc(v.idVisita) + '"' +
+    return '<button type="button" class="boton boton--secundario pn-descartar" data-accion="descartar" data-id="' + esc(v.idVisita) + '"' +
       ' data-confirmar="¿Seguro? Toca otra vez">Descartar</button>';
   }
 
-  function htmlBitacora(visitas) {
-    var filtradas = visitas.filter(function (v) {
-      return estado.filtro === 'todos' || v.estatusSync === estado.filtro;
-    }).sort(function (a, b) { return a.fechaCreacion < b.fechaCreacion ? 1 : -1; });
-
-    if (!filtradas.length) {
-      return '<p class="pn-vacio">No hay visitas para esta fecha y filtro.</p>';
-    }
-    return '<ul class="pn-bitacora">' + filtradas.map(function (v) {
+  function htmlBitacora(visitas, conAcciones) {
+    var lista = visitas.slice().sort(function (a, b) { return a.fechaCreacion < b.fechaCreacion ? 1 : -1; });
+    if (!lista.length) { return '<p class="vacio">No hay visitas para mostrar.</p>'; }
+    return lista.map(function (v) {
       var tienda = estado.tiendasPorId[v.idTienda];
-      var pedido = v.pedido ? moneda(v.pedido.totalPedido) + ' ' + (v.pedido.metodoPago === 'credito' ? 'crédito' : 'contado') : 'Sin pedido';
-      var foto = v.observacion && v.observacion.evidenciaFotoBase64 ? ' 📷' : '';
-      return '<li class="pn-visita">' +
+      var obs = observacionDe(v);
+      var pedido = tienePedido(v)
+        ? moneda(v.pedido.totalPedido) + ' ' + (v.pedido.metodoPago === 'credito' ? 'crédito' : 'contado')
+        : 'Sin pedido';
+      return '<article class="tarjeta pn-visita">' +
         '<details>' +
           '<summary>' +
-            '<span class="pn-hora">' + hora(v.fechaCreacion) + '</span>' +
-            '<span class="pn-tienda">' + esc(v.idTienda) + ' · ' + esc(tienda ? tienda.nombreTienda : 'Tienda desconocida') + '</span>' +
+            '<span class="pn-hora">' + (fechaLocal(v.fechaCreacion) === hoy() ? '' : esc(fechaLocal(v.fechaCreacion)) + ' ') +
+              hora(v.fechaCreacion) + '</span>' +
+            '<span class="pn-tienda">' + esc(tienda ? tienda.nombreTienda : v.idTienda) + '</span>' +
             '<span class="pn-insignias">' +
-              insignia(GEOCERCA, v.validacionGeocerca) +
-              insignia(EXHIBIDOR, v.observacion ? v.observacion.estadoExhibidor : null) +
+              insignia(GEOCERCA, registro(v).validacionGeocerca) +
+              insignia(EXHIBIDOR, obs ? obs.estadoExhibidor : null) +
               insignia(ESTATUS, v.estatusSync) +
             '</span>' +
-            '<span class="pn-pedido">' + esc(pedido) + foto + '</span>' +
+            '<span class="pn-pedido">' + esc(pedido) + (obs && obs.evidenciaFotoBase64 ? ' · 📷' : '') + '</span>' +
           '</summary>' +
           '<div class="pn-detalle">' + htmlDetalle(v) + '</div>' +
         '</details>' +
-        '<div class="pn-acciones">' + htmlAcciones(v) + '</div>' +
-        '</li>';
-    }).join('') + '</ul>';
+        (conAcciones ? '<div class="pn-acciones">' + htmlAcciones(v) + '</div>' : '') +
+        '</article>';
+    }).join('');
   }
 
-  function render() {
-    if (!raiz) { return; }
-    var delDia = visitasDelDia();
-    var ind = calcularIndicadores(delDia);
-    var colaGlobal = calcularIndicadores(estado.visitas);
-    var hayPurgables = colaGlobal.sincronizadas > 0;
+  /* ======================= Historial (preventista) ======================= */
 
+  function renderHistorial() {
+    if (!el.historial) { return; }
+    var ind = calcularIndicadores(estado.visitas);
+    var filtradas = estado.visitas.filter(function (v) {
+      return estado.filtro === 'todos' || v.estatusSync === estado.filtro;
+    });
     var opciones = [['todos', 'Todas'], ['pendiente', 'Pendientes'], ['sincronizado', 'Sincronizadas'], ['error', 'Con error']]
       .map(function (o) {
         return '<option value="' + o[0] + '"' + (estado.filtro === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
       }).join('');
 
-    raiz.innerHTML =
-      '<div class="pn">' +
-        '<header class="pn-cabecera">' +
-          '<h2>Panel de supervisión</h2>' +
-          '<div class="pn-filtros">' +
-            '<label>Fecha <input type="date" id="pn-fecha" value="' + esc(estado.fecha) + '"></label>' +
-            '<label>Estatus <select id="pn-filtro">' + opciones + '</select></label>' +
-          '</div>' +
-        '</header>' +
-        (estado.aviso ? '<div class="va-aviso va-aviso--' + esc(estado.aviso.tipo) + '" role="status">' + esc(estado.aviso.texto) + '</div>' : '') +
-        htmlIndicadores(ind, colaGlobal) +
-        '<div class="pn-barra">' +
-          '<h3>Bitácora de visitas (' + delDia.length + ')</h3>' +
-          '<div class="pn-barra-acciones">' +
-            '<button type="button" class="pn-btn" data-accion="sincronizar"' +
-              (colaGlobal.pendientes + colaGlobal.errores ? '' : ' disabled') + '>Sincronizar ahora</button>' +
-            '<button type="button" class="pn-btn pn-btn--peligro" data-accion="purgar"' + (hayPurgables ? '' : ' disabled') +
-              ' data-confirmar="¿Purgar ' + colaGlobal.sincronizadas + ' sincronizadas? Toca otra vez">' +
-              'Purgar historial sincronizado</button>' +
-          '</div>' +
-        '</div>' +
-        (estado.cargando && !estado.visitas.length ? '<p class="pn-vacio">Cargando…</p>' : htmlBitacora(delDia)) +
+    el.historial.innerHTML =
+      '<div class="pn-barra">' +
+        '<p class="pn-resumen">' + ind.pendientes + ' pendientes · ' + ind.errores + ' con error · ' + ind.sincronizadas + ' sincronizadas</p>' +
+        '<label class="pn-filtro">Estatus <select id="pn-filtro">' + opciones + '</select></label>' +
+      '</div>' +
+      ((ind.pendientes + ind.errores)
+        ? '<button type="button" class="boton boton--secundario" data-accion="sincronizar">Sincronizar ahora</button>'
+        : '') +
+      (estado.cargando && !estado.visitas.length ? '<p class="vacio">Cargando…</p>' : htmlBitacora(filtradas, true));
+
+    if (el.purgar) {
+      el.purgar.hidden = ind.sincronizadas === 0;
+      el.purgar.removeAttribute('data-armado');
+      el.purgar.textContent = 'Purgar historial sincronizado (' + ind.sincronizadas + ')';
+    }
+  }
+
+  /* ======================= Panel (supervisor) ======================= */
+
+  function tarjeta(titulo, valor, detalle, clase) {
+    return '<div class="tarjeta pn-kpi' + (clase ? ' pn-kpi--' + clase : '') + '">' +
+      '<span class="pn-kpi__titulo">' + esc(titulo) + '</span>' +
+      '<strong class="pn-kpi__valor">' + esc(valor) + '</strong>' +
+      (detalle ? '<small>' + esc(detalle) + '</small>' : '') +
       '</div>';
   }
 
-  /* ======================= Datos ======================= */
+  function renderPanel() {
+    if (!el.indicadores) { return; }
+    var delDia = estado.visitas.filter(function (v) { return fechaLocal(v.fechaCreacion) === estado.fecha; });
+    var ind = calcularIndicadores(delDia);
+    var cola = calcularIndicadores(estado.visitas);
+    var alertas = ind.exhibidor.vacio + ind.exhibidor.invadido;
+
+    if (el.filtrosPanel) {
+      el.filtrosPanel.innerHTML = '<label class="pn-filtro">Fecha <input type="date" id="pn-fecha" value="' + esc(estado.fecha) + '"></label>';
+    }
+
+    el.indicadores.innerHTML =
+      tarjeta('Visitas', ind.visitas, ind.enSitio + ' en sitio · ' + ind.fueraRango + ' fuera de rango · ' + ind.manual + ' manuales',
+        ind.fueraRango + ind.manual ? 'alerta' : '') +
+      tarjeta('Venta del día', moneda(ind.ventaTotal), ind.pedidos + ' pedidos · ticket ' + moneda(ind.ticketPromedio)) +
+      tarjeta('Contado', moneda(ind.ventaContado), ind.piezas + ' piezas en total') +
+      tarjeta('Crédito', moneda(ind.ventaCredito), 'pendiente de cobro') +
+      tarjeta('Exhibidores con alerta', alertas, ind.exhibidor.vacio + ' vacíos · ' + ind.exhibidor.invadido + ' invadidos', alertas ? 'error' : '') +
+      tarjeta('Mantenimiento', ind.mantenimiento, ind.conFoto + ' visitas con foto', ind.mantenimiento ? 'alerta' : '') +
+      tarjeta('Por sincronizar', cola.pendientes + cola.errores, cola.errores + ' con error (todas las fechas)',
+        cola.errores ? 'error' : (cola.pendientes ? 'alerta' : 'ok'));
+
+    if (el.bitacoraPanel) {
+      el.bitacoraPanel.innerHTML = '<h3>Bitácora del día (' + delDia.length + ')</h3>' + htmlBitacora(delDia, false);
+    }
+  }
+
+  function render() {
+    renderHistorial();
+    renderPanel();
+  }
+
+  /* ======================= Datos y acciones ======================= */
+
+  function leerJson(ruta) {
+    return fetch(ruta).then(function (r) { return r.ok ? r.json() : []; });
+  }
+
+  function cargarCatalogo() {
+    var C = global.Catalogo;
+    var promesa = C
+      ? Promise.all([C.tiendas(), C.productos()])
+      : Promise.all([leerJson('./data/establecimientos.json'), leerJson('./data/productos.json')]);
+    return promesa.catch(function () { return [[], []]; });
+  }
 
   function cargar() {
-    // Si ya hay una carga en curso, se agenda una sola recarga al terminar
-    // (evita lecturas encimadas cuando llegan varios eventos de sync seguidos).
+    // Una carga a la vez; si llegan varios eventos seguidos se agenda una sola recarga.
     if (estado.cargando) {
       estado.recargaPendiente = true;
       return Promise.resolve();
     }
     estado.cargando = true;
 
-    var catalogo = requiere('Catalogo').then(function (Catalogo) {
-      return Promise.all([Catalogo.tiendas(), Catalogo.productos()]);
-    }).catch(function () { return [[], []]; });
+    var visitas = requiere('DB').then(function (DB) { return DB.obtenerTodos('outbox_visitas'); });
 
-    var visitas = requiere('DB').then(function (DB) {
-      return DB.obtenerTodos('outbox_visitas');
-    });
-
-    return Promise.all([visitas, catalogo])
+    return Promise.all([visitas, cargarCatalogo()])
       .then(function (r) {
         estado.visitas = r[0] || [];
         estado.tiendasPorId = {};
@@ -300,12 +334,14 @@
         (r[1][0] || []).forEach(function (t) { estado.tiendasPorId[t.idTienda] = t; });
         (r[1][1] || []).forEach(function (p) { estado.productosPorSku[p.sku] = p; });
       })
-      .catch(function (err) {
-        estado.aviso = { texto: 'No se pudo leer la bitácora: ' + err.message, tipo: 'error' };
-      })
       .then(function () {
         estado.cargando = false;
         render();
+      }, function (err) {
+        estado.cargando = false;
+        if (el.historial) { el.historial.innerHTML = '<p class="vacio">No se pudo leer la bitácora: ' + esc(err.message) + '</p>'; }
+      })
+      .then(function () {
         if (estado.recargaPendiente) {
           estado.recargaPendiente = false;
           return cargar();
@@ -314,17 +350,16 @@
   }
 
   function descartar(idVisita) {
-    var visita = null;
-    estado.visitas.forEach(function (v) { if (v.idVisita === idVisita) { visita = v; } });
+    var visita = estado.visitas.filter(function (v) { return v.idVisita === idVisita; })[0];
     if (!visita || visita.estatusSync === 'sincronizado') { return; } // RN-07 también se valida en db-helper
     requiere('DB')
       .then(function (DB) {
         return DB.eliminar('outbox_visitas', idVisita).then(function () {
-          return DB.registrarBitacora('visita_descartada', { idVisita: idVisita });
+          return DB.registrarBitacora('VISITA_DESCARTADA', idVisita);
         });
       })
-      .then(function () { estado.aviso = { texto: 'Visita ' + idVisita + ' descartada.', tipo: 'info' }; })
-      .catch(function (err) { estado.aviso = { texto: 'No se pudo descartar: ' + err.message, tipo: 'error' }; })
+      .then(function () { avisar('Visita descartada.'); })
+      .catch(function (err) { avisar('No se pudo descartar: ' + err.message); })
       .then(cargar);
   }
 
@@ -332,72 +367,104 @@
     requiere('DB')
       .then(function (DB) {
         return DB.purgarSincronizados().then(function (resultado) {
-          return DB.registrarBitacora('purga_sincronizados', { resultado: resultado }).then(function () { return resultado; });
+          return DB.registrarBitacora('PURGA_SINCRONIZADOS', String(resultado)).then(function () { return resultado; });
         });
       })
       .then(function (resultado) {
-        var n = typeof resultado === 'number' ? resultado + ' ' : '';
-        estado.aviso = { texto: 'Se purgaron ' + n + 'visitas sincronizadas.', tipo: 'ok' };
+        avisar('Historial sincronizado purgado' + (typeof resultado === 'number' ? ' (' + resultado + ' visitas).' : '.'));
       })
-      .catch(function (err) { estado.aviso = { texto: 'No se pudo purgar: ' + err.message, tipo: 'error' }; })
+      .catch(function (err) { avisar('No se pudo purgar: ' + err.message); })
       .then(cargar);
   }
 
-  /** Pide al Service Worker procesar la cola (contrato: FORZAR_SYNC). */
   function sincronizar() {
-    var sw = global.navigator && global.navigator.serviceWorker;
+    if (global.SyncManager && typeof global.SyncManager.forzarSync === 'function') {
+      global.SyncManager.forzarSync();
+      avisar('Sincronización solicitada.');
+      return;
+    }
+    var sw = global.navigator.serviceWorker;
     if (sw && sw.controller) {
       sw.controller.postMessage({ tipo: 'FORZAR_SYNC' });
-      estado.aviso = { texto: 'Sincronización solicitada.', tipo: 'info' };
+      avisar('Sincronización solicitada.');
     } else {
-      estado.aviso = { texto: 'El Service Worker no está activo; se sincronizará al recuperar la conexión.', tipo: 'info' };
+      avisar('Se sincronizará al recuperar la conexión.');
     }
-    render();
   }
 
   /* ======================= Eventos ======================= */
 
+  /** Confirmación en dos toques, sin diálogos nativos. Devuelve true si ya está confirmada. */
+  function confirmado(boton) {
+    var texto = boton.getAttribute('data-confirmar');
+    if (!texto || boton.hasAttribute('data-armado')) { return true; }
+    boton.setAttribute('data-armado', '');
+    boton.textContent = texto;
+    return false;
+  }
+
   function onClick(e) {
     var boton = e.target.closest('[data-accion]');
-    if (!boton || !raiz.contains(boton) || boton.disabled) { return; }
-
-    var confirmar = boton.getAttribute('data-confirmar');
-    if (confirmar && !boton.hasAttribute('data-armado')) {
-      boton.setAttribute('data-armado', '');
-      boton.textContent = confirmar;
-      return;
-    }
-
-    estado.aviso = null;
+    if (!boton || boton.disabled || !confirmado(boton)) { return; }
     switch (boton.getAttribute('data-accion')) {
       case 'descartar': descartar(boton.getAttribute('data-id')); break;
-      case 'purgar': purgar(); break;
       case 'sincronizar': sincronizar(); break;
     }
   }
 
   function onChange(e) {
-    if (e.target.id === 'pn-fecha') { estado.fecha = e.target.value || hoy(); render(); }
-    else if (e.target.id === 'pn-filtro') { estado.filtro = e.target.value; render(); }
+    if (e.target.id === 'pn-filtro') { estado.filtro = e.target.value; renderHistorial(); }
+    else if (e.target.id === 'pn-fecha') { estado.fecha = e.target.value || hoy(); renderPanel(); }
   }
 
   function iniciar() {
-    raiz = doc.getElementById('vista-panel');
-    if (!raiz || raiz.hasAttribute('data-pn-iniciado')) { return; }
-    raiz.setAttribute('data-pn-iniciado', '');
+    var vistaHistorial = doc.querySelector('.vista[data-vista="historial"]');
+    var vistaPanel = doc.querySelector('.vista[data-vista="panel"]');
+    if ((!vistaHistorial && !vistaPanel) || doc.body.hasAttribute('data-pn-iniciado')) { return; }
+    doc.body.setAttribute('data-pn-iniciado', '');
 
-    raiz.addEventListener('click', onClick);
-    raiz.addEventListener('change', onChange);
+    el = {
+      historial: doc.getElementById('lista-historial'),
+      purgar: doc.getElementById('btn-purgar'),
+      indicadores: doc.getElementById('panel-indicadores'),
+      filtrosPanel: null,
+      bitacoraPanel: null
+    };
+
+    if (el.indicadores) {
+      el.filtrosPanel = doc.createElement('div');
+      el.filtrosPanel.className = 'pn-barra';
+      el.indicadores.parentNode.insertBefore(el.filtrosPanel, el.indicadores);
+      el.bitacoraPanel = doc.createElement('div');
+      el.bitacoraPanel.id = 'panel-bitacora';
+      el.bitacoraPanel.className = 'lista pn-bitacora';
+      el.indicadores.parentNode.appendChild(el.bitacoraPanel);
+    }
+    if (el.purgar) {
+      el.purgar.setAttribute('data-confirmar', '¿Purgar todas las sincronizadas? Toca otra vez');
+      el.purgar.addEventListener('click', function () {
+        if (confirmado(el.purgar)) { purgar(); }
+      });
+    }
+
+    [vistaHistorial, vistaPanel].forEach(function (vista) {
+      if (!vista) { return; }
+      vista.addEventListener('click', onClick);
+      vista.addEventListener('change', onChange);
+    });
+
     global.addEventListener('visitas-actualizadas', cargar);
-
-    if (global.navigator && global.navigator.serviceWorker) {
+    global.addEventListener('vista-cambiada', function (e) {
+      var vista = e.detail && e.detail.vista;
+      if (vista === 'historial' || vista === 'panel') { cargar(); }
+    });
+    if (global.navigator.serviceWorker) {
       global.navigator.serviceWorker.addEventListener('message', function (e) {
         var tipo = e.data && e.data.tipo;
         if (tipo === 'SYNC_COMPLETADO' || tipo === 'VISITA_SINCRONIZADA') { cargar(); }
       });
     }
 
-    render();
     cargar();
   }
 
