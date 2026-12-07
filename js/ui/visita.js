@@ -1,15 +1,21 @@
 /**
  * visita.js — Flujo de la visita en campo (Integrante 4).
  *
- * Pinta dentro de #vista-visita un asistente de 5 pasos:
- *   1. Tienda     → elegir establecimiento activo
- *   2. Presencia  → GPS con pre-permiso (RN-02) o Plan B manual (RN-01)
- *   3. Pedido     → cantidades; precio automático (RN-03) y crédito (RN-04)
- *   4. Anaquel    → estado del exhibidor y foto obligatoria si aplica (RN-05)
- *   5. Cierre     → Reglas.validarCierre y SyncManager.enviarVisita
+ * Se monta sobre el App Shell de develop (index.html):
+ *   Vista "ruta"   → #lista-tiendas: búsqueda y selección de tienda.
+ *   Vista "visita" → #estado-ubicacion  (RN-01 / RN-02: GPS o Plan B)
+ *                    #form-pedido       (RN-03 / RN-04: precio y crédito)
+ *                    #form-anaquel      (RN-05: exhibidor y foto)
+ *                    #contenedor-camara / #camara-preview (video con playsinline)
+ *                    #btn-cerrar-visita (Reglas.validarCierre → SyncManager)
  *
- * Depende de (contrato): Reglas, Pedido, Catalogo, GeoHelper, CameraHelper, SyncManager.
- * Ningún sensor se enciende al cargar: sólo cuando el usuario lo pide.
+ * El documento que se guarda se arma con TuAntojo.Modelos.VisitaOutbox
+ * y se valida con su validar() antes de enviarlo.
+ *
+ * Depende de: Reglas, CalculoPedido, TuAntojo.Modelos, App (develop),
+ *             GeoHelper, CameraHelper, SyncManager (Integrante 3),
+ *             Catalogo (Integrante 2, opcional: si no existe se leen ./data/*.json).
+ * Ningún sensor se enciende al cargar la página.
  * Se expone como self.VistaVisita.
  */
 (function (global) {
@@ -17,29 +23,21 @@
 
   var doc = global.document;
   var R = global.Reglas;
-  var Pd = global.Pedido;
-
-  var PASOS = [
-    { id: 'tienda', titulo: 'Tienda' },
-    { id: 'presencia', titulo: 'Presencia' },
-    { id: 'pedido', titulo: 'Pedido' },
-    { id: 'anaquel', titulo: 'Anaquel' },
-    { id: 'cierre', titulo: 'Cierre' }
-  ];
+  var Calc = global.CalculoPedido;
 
   var ETIQUETAS_EXHIBIDOR = {
-    optimo: { titulo: 'Óptimo', detalle: 'Surtido completo con productos TuAntojo' },
-    parcial: { titulo: 'Parcial', detalle: 'Faltan productos, pero se usa correctamente' },
+    optimo: { titulo: 'Óptimo', detalle: 'Surtido con productos TuAntojo' },
+    parcial: { titulo: 'Parcial', detalle: 'Faltan productos' },
     vacio: { titulo: 'Vacío', detalle: 'Sin producto (requiere foto)' },
-    invadido: { titulo: 'Invadido', detalle: 'Tiene productos de la competencia (requiere foto)' }
+    invadido: { titulo: 'Invadido', detalle: 'Productos de la competencia (requiere foto)' }
   };
 
-  var raiz = null;
+  var el = {};          // referencias a los contenedores del App Shell
   var estado = null;
   var tiendas = [];
   var productos = [];
-  var productosPorSku = {};
   var tiendasPorId = {};
+  var productosPorSku = {};
 
   /* ======================= Utilidades ======================= */
 
@@ -57,11 +55,18 @@
     return doc.getElementById(id);
   }
 
-  function contenedorPrePermiso() {
-    return $('modal-prepermiso') || raiz;
+  /** Aviso breve con el sistema de toasts del App Shell (Integrante 1). */
+  function avisar(texto) {
+    if (!texto) { return; }
+    if (global.App && typeof global.App.avisar === 'function') {
+      global.App.avisar(texto);
+    }
   }
 
-  /** Rechaza con un mensaje claro si un módulo de otro integrante aún no está cargado. */
+  function mensajeError(err) {
+    return err && err.message ? err.message : 'error desconocido';
+  }
+
   function requiere(nombre) {
     if (global[nombre]) { return Promise.resolve(global[nombre]); }
     return Promise.reject(new Error('El módulo ' + nombre + ' todavía no está disponible.'));
@@ -69,9 +74,8 @@
 
   function estadoInicial() {
     return {
-      paso: 'tienda',
-      idVisita: null,
       tienda: null,
+      idVisita: null,
       coordenadas: null,
       lecturaImprecisa: null,
       geocerca: null,
@@ -80,206 +84,137 @@
       mostrarPlanB: false,
       motivoSugerido: '',
       ubicando: false,
-      pedido: Pd.crear(),
+      pedido: Calc.crear(),
       observacion: { estadoExhibidor: '', comentarios: '', evidenciaFotoBase64: null, requiereMantenimiento: false },
       camaraActiva: false,
-      guardando: false,
-      aviso: null
+      guardando: false
     };
   }
 
-  /* ======================= Avisos ======================= */
-
-  function htmlAviso(aviso) {
-    if (!aviso) { return ''; }
-    return '<div class="va-aviso va-aviso--' + esc(aviso.tipo) + '" role="status">' + esc(aviso.texto) + '</div>';
+  function hayAvance() {
+    return !!estado.tienda && (estado.pedido.items.length > 0 || !!estado.observacion.estadoExhibidor ||
+      !!estado.coordenadas || estado.validacionGeocerca === 'manual');
   }
 
-  /** Muestra un aviso sin repintar todo (no pierde el foco ni apaga la cámara). */
-  function avisar(texto, tipo) {
-    estado.aviso = texto ? { texto: texto, tipo: tipo || 'info' } : null;
-    var zona = $('va-aviso');
-    if (zona) { zona.innerHTML = htmlAviso(estado.aviso); }
-  }
+  /* ======================= Documento de la visita ======================= */
 
-  /* ======================= Visita parcial ======================= */
-
-  function construirVisita() {
+  /** Borrador plano que evalúan las reglas de negocio. */
+  function borrador() {
     return {
       idVisita: estado.idVisita,
       idTienda: estado.tienda ? estado.tienda.idTienda : null,
-      fechaCreacion: new Date().toISOString(),
       coordenadas: estado.coordenadas,
       validacionGeocerca: estado.validacionGeocerca,
       justificacionManual: estado.justificacionManual,
-      pedido: Pd.paraVisita(estado.pedido),
+      pedido: Calc.paraVisita(estado.pedido),
       observacion: {
         estadoExhibidor: estado.observacion.estadoExhibidor,
         comentarios: estado.observacion.comentarios.trim(),
         evidenciaFotoBase64: estado.observacion.evidenciaFotoBase64,
         requiereMantenimiento: estado.observacion.requiereMantenimiento
-      },
-      estatusSync: 'pendiente',
-      intentos: 0
+      }
     };
   }
 
-  /** Errores que impiden salir del paso actual hacia adelante. */
-  function erroresDelPaso(paso) {
-    var visita = construirVisita();
-    switch (paso) {
-      case 'tienda':
-        return estado.tienda ? [] : ['Selecciona una tienda.'];
-      case 'presencia':
-        return R.validarPresencia(visita, estado.tienda);
-      case 'pedido':
-        return R.validarPedido(visita.pedido, estado.tienda, productosPorSku);
-      case 'anaquel':
-        return R.validarEvidencia(visita.observacion).concat(R.validarMotivoFueraRango(visita));
-      default:
-        return [];
+  /**
+   * Documento VisitaOutbox (modelo de develop) listo para el Outbox.
+   * El modelo RegistroVisita no tiene campo para el Plan B, así que la
+   * justificación (RN-01) y la distancia (RN-02) se agregan al registro.
+   */
+  function documentoOutbox(b) {
+    var M = global.TuAntojo && global.TuAntojo.Modelos;
+    if (!M || !M.VisitaOutbox) { throw new Error('Los modelos de datos no están cargados.'); }
+    var documento = M.VisitaOutbox.crear({
+      registroVisita: {
+        idVisita: b.idVisita,
+        idTienda: b.idTienda,
+        coordenadas: b.coordenadas,
+        validacionGeocerca: b.validacionGeocerca
+      },
+      pedido: b.pedido,
+      observacionAnaquel: b.observacion
+    });
+    documento.registroVisita.justificacionManual = b.justificacionManual;
+    documento.registroVisita.distanciaMetros = estado.geocerca ? estado.geocerca.distanciaMetros : null;
+    return documento;
+  }
+
+  /** Reglas de negocio + validación estructural del modelo. */
+  function validarTodo() {
+    if (!estado.tienda) { return { ok: false, errores: ['Elige una tienda en la pestaña Ruta.'], documento: null }; }
+    var b = borrador();
+    var errores = R.validarCierre(b, estado.tienda, productosPorSku).errores;
+    var documento = null;
+    if (!errores.length) {
+      try {
+        documento = documentoOutbox(b);
+        var estructura = global.TuAntojo.Modelos.VisitaOutbox.validar(documento);
+        errores = errores.concat(estructura.errores);
+      } catch (e) {
+        errores.push(mensajeError(e));
+      }
     }
+    return { ok: errores.length === 0, errores: errores, documento: documento };
   }
 
-  function indicePaso(id) {
-    for (var i = 0; i < PASOS.length; i++) { if (PASOS[i].id === id) { return i; } }
-    return 0;
-  }
+  /* ======================= Vista Ruta ======================= */
 
-  /* ======================= Pintado general ======================= */
-
-  function render() {
-    if (!raiz) { return; }
-    if (estado.camaraActiva) { detenerCamara(); }
-
-    var actual = indicePaso(estado.paso);
-    var progreso = PASOS.map(function (p, i) {
-      var clase = i < actual ? 'hecho' : (i === actual ? 'actual' : '');
-      var contenido = i < actual
-        ? '<button type="button" data-accion="ir" data-paso="' + p.id + '">' + (i + 1) + '. ' + p.titulo + '</button>'
-        : '<span>' + (i + 1) + '. ' + p.titulo + '</span>';
-      return '<li class="' + clase + '"' + (i === actual ? ' aria-current="step"' : '') + '>' + contenido + '</li>';
-    }).join('');
-
-    var cuerpo = {
-      tienda: pasoTienda,
-      presencia: pasoPresencia,
-      pedido: pasoPedido,
-      anaquel: pasoAnaquel,
-      cierre: pasoCierre
-    }[estado.paso]();
-
-    var encabezado = estado.tienda
-      ? '<p class="va-tienda-actual">' + esc(estado.tienda.idTienda) + ' · ' + esc(estado.tienda.nombreTienda) + '</p>'
-      : '';
-
-    raiz.innerHTML =
-      '<div class="va">' +
-        '<ol class="va-progreso">' + progreso + '</ol>' +
-        encabezado +
-        '<div id="va-aviso">' + htmlAviso(estado.aviso) + '</div>' +
-        cuerpo +
-      '</div>';
-  }
-
-  function navegacion(anterior, siguiente, textoSiguiente) {
-    var html = '<div class="va-nav">';
-    html += anterior
-      ? '<button type="button" class="va-btn va-btn--sec" data-accion="ir" data-paso="' + anterior + '">← Atrás</button>'
-      : '<span></span>';
-    if (siguiente) {
-      html += '<button type="button" class="va-btn" data-accion="siguiente" data-paso="' + siguiente + '">' +
-        esc(textoSiguiente || 'Siguiente →') + '</button>';
+  function renderRuta() {
+    if (!el.lista) { return; }
+    if (!tiendas.length) {
+      el.lista.innerHTML = '<p class="vacio">No hay tiendas en el catálogo local. Conéctate una vez para descargarlo.</p>';
+      return;
     }
-    html += '</div>';
-    if (estado.tienda) {
-      html += '<button type="button" class="va-btn va-btn--link" data-accion="cancelar" data-confirmar="¿Descartar la visita? Toca otra vez">' +
-        'Cancelar visita</button>';
-    }
-    return html;
-  }
-
-  /* ======================= Paso 1: Tienda ======================= */
-
-  function pasoTienda() {
-    var lista = tiendas.map(function (t) {
+    var items = tiendas.map(function (t) {
       var texto = (t.idTienda + ' ' + t.nombreTienda + ' ' + t.propietario + ' ' + t.direccion).toLowerCase();
       var credito = t.limiteCredito > 0 ? 'Crédito ' + moneda(t.limiteCredito) : 'Sin crédito';
-      return '<li data-busqueda="' + esc(texto) + '">' +
-        '<button type="button" class="va-tarjeta' + (estado.tienda && estado.tienda.idTienda === t.idTienda ? ' va-tarjeta--sel' : '') + '"' +
-          ' data-accion="elegir-tienda" data-id="' + esc(t.idTienda) + '"' + (t.activo ? '' : ' disabled') + '>' +
-          '<strong>' + esc(t.idTienda) + ' · ' + esc(t.nombreTienda) + '</strong>' +
-          '<span>' + esc(t.propietario) + ' — ' + esc(t.direccion) + '</span>' +
-          '<small>' + (t.activo ? esc(credito) : 'Tienda inactiva') + '</small>' +
-        '</button></li>';
+      var actual = estado.tienda && estado.tienda.idTienda === t.idTienda;
+      return '<button type="button" class="tarjeta va-tienda' + (actual ? ' va-tienda--actual' : '') + '"' +
+        ' data-accion="elegir-tienda" data-id="' + esc(t.idTienda) + '" data-busqueda="' + esc(texto) + '"' +
+        (t.activo ? '' : ' disabled') + '>' +
+        '<strong>' + esc(t.nombreTienda) + '</strong>' +
+        '<span>' + esc(t.idTienda) + ' · ' + esc(t.propietario) + '</span>' +
+        '<small>' + esc(t.direccion) + '</small>' +
+        '<small class="va-tienda__extra">' + (t.activo ? esc(credito) : 'Tienda inactiva') +
+          (actual ? ' · visita en curso' : '') + '</small>' +
+        '</button>';
     }).join('');
-
-    return '<section class="va-paso">' +
-      '<h2>¿Qué tienda visitas?</h2>' +
+    el.lista.innerHTML =
       '<input type="search" id="va-buscar" class="va-input" placeholder="Buscar por código, nombre o dirección" autocomplete="off">' +
-      (tiendas.length ? '<ul class="va-lista" id="va-lista-tiendas">' + lista + '</ul>'
-        : '<p class="va-vacio">No hay tiendas en el catálogo local. Conéctate una vez para descargarlo.</p>') +
-      navegacion(null, null) +
-      '</section>';
+      items;
   }
 
   function filtrarTiendas(texto) {
     var q = texto.trim().toLowerCase();
-    var items = raiz.querySelectorAll('#va-lista-tiendas li');
-    Array.prototype.forEach.call(items, function (li) {
-      li.hidden = q !== '' && li.getAttribute('data-busqueda').indexOf(q) === -1;
+    Array.prototype.forEach.call(el.lista.querySelectorAll('[data-busqueda]'), function (b) {
+      b.hidden = q !== '' && b.getAttribute('data-busqueda').indexOf(q) === -1;
     });
   }
 
-  function elegirTienda(id) {
+  function elegirTienda(boton) {
+    var id = boton.getAttribute('data-id');
     var tienda = tiendasPorId[id];
     if (!tienda || !tienda.activo) { return; }
-    if (estado.tienda && estado.tienda.idTienda === id) {
-      estado.paso = 'presencia';
-    } else {
+
+    var cambiaDeTienda = !estado.tienda || estado.tienda.idTienda !== id;
+    // Cambiar de tienda con una visita a medias se confirma con un segundo toque.
+    if (cambiaDeTienda && hayAvance() && !boton.hasAttribute('data-armado')) {
+      boton.setAttribute('data-armado', '');
+      boton.querySelector('.va-tienda__extra').textContent = 'Toca otra vez para descartar la visita en curso';
+      return;
+    }
+    if (cambiaDeTienda) {
+      detenerCamara();
       estado = estadoInicial();
       estado.tienda = tienda;
       estado.idVisita = R.generarIdVisita(); // fijo para toda la visita: reintentos idempotentes
-      estado.paso = 'presencia';
     }
-    render();
+    renderTodo();
+    global.location.hash = '#visita';
   }
 
-  /* ======================= Paso 2: Presencia ======================= */
+  /* ======================= Presencia (RN-01 / RN-02) ======================= */
 
-  function pasoPresencia() {
-    var html = '<section class="va-paso"><h2>Evidencia de presencia</h2>';
-
-    if (estado.validacionGeocerca === 'en_sitio') {
-      html += '<div class="va-resultado va-resultado--ok">✔ En sitio: estás a ' + estado.geocerca.distanciaMetros +
-        ' m de la tienda (precisión ' + Math.round(estado.coordenadas.precisionMetros) + ' m).</div>';
-    } else if (estado.validacionGeocerca === 'fuera_rango') {
-      html += '<div class="va-resultado va-resultado--alerta">⚠ Fuera de rango: estás a ' + estado.geocerca.distanciaMetros +
-        ' m (máximo ' + R.RADIO_GEOCERCA_M + ' m). Deberás escribir el motivo en los comentarios del anaquel.</div>';
-    } else if (estado.validacionGeocerca === 'manual') {
-      html += '<div class="va-resultado va-resultado--alerta">✎ Registro manual: ' + esc(etiquetaMotivo(estado.justificacionManual)) + '.</div>';
-    } else {
-      html += '<p>Para validar la visita necesitamos confirmar que estás en <strong>' + esc(estado.tienda.nombreTienda) +
-        '</strong>. Tu ubicación sólo se toma en este momento y no se rastrea.</p>';
-    }
-
-    html += '<div class="va-acciones">' +
-      '<button type="button" class="va-btn" data-accion="geo"' + (estado.ubicando ? ' disabled' : '') + '>' +
-        (estado.ubicando ? 'Obteniendo ubicación…' : (estado.coordenadas ? 'Volver a ubicar' : 'Registrar mi ubicación')) +
-      '</button>';
-    if (!estado.mostrarPlanB && !tieneLecturaValida()) {
-      html += '<button type="button" class="va-btn va-btn--sec" data-accion="plan-b">No puedo usar el GPS</button>';
-    }
-    html += '</div>';
-
-    if (estado.mostrarPlanB) { html += formularioPlanB(); }
-
-    var siguiente = erroresDelPaso('presencia').length === 0 ? 'pedido' : null;
-    html += navegacion('tienda', siguiente);
-    return html + '</section>';
-  }
-
-  /** Hay una lectura GPS precisa (en_sitio o fuera_rango): el Plan B ya no puede sustituirla. */
   function tieneLecturaValida() {
     return estado.validacionGeocerca === 'en_sitio' || estado.validacionGeocerca === 'fuera_rango';
   }
@@ -291,24 +226,52 @@
     return valor || '';
   }
 
-  function formularioPlanB() {
-    var opciones = '<option value="">Selecciona la justificación…</option>' + R.MOTIVOS_PLAN_B.map(function (m) {
-      return '<option value="' + m.valor + '"' + (m.valor === estado.motivoSugerido ? ' selected' : '') + '>' + esc(m.etiqueta) + '</option>';
-    }).join('');
-    return '<fieldset class="va-planb">' +
-      '<legend>Plan B: registro manual</legend>' +
-      '<label>Justificación<select id="va-motivo" class="va-input">' + opciones + '</select></label>' +
-      '<label>Código de la tienda (está en el exhibidor)<input id="va-codigo" class="va-input" autocomplete="off" placeholder="Ej. T001"></label>' +
-      '<button type="button" class="va-btn" data-accion="confirmar-plan-b">Confirmar registro manual</button>' +
-      '</fieldset>';
+  function renderPresencia() {
+    if (!el.ubicacion) { return; }
+    el.ubicacion.className = 'va-presencia';
+    var html = '';
+
+    if (estado.validacionGeocerca === 'en_sitio') {
+      html += '<p class="va-resultado va-resultado--ok">✔ En sitio: a ' + estado.geocerca.distanciaMetros +
+        ' m de la tienda (precisión ' + Math.round(estado.coordenadas.precisionMetros) + ' m).</p>';
+    } else if (estado.validacionGeocerca === 'fuera_rango') {
+      html += '<p class="va-resultado va-resultado--alerta">⚠ Fuera de rango: a ' + estado.geocerca.distanciaMetros +
+        ' m (máximo ' + R.RADIO_GEOCERCA_M + ' m). Explica el motivo en los comentarios del anaquel.</p>';
+    } else if (estado.validacionGeocerca === 'manual') {
+      html += '<p class="va-resultado va-resultado--alerta">✎ Registro manual: ' + esc(etiquetaMotivo(estado.justificacionManual)) + '.</p>';
+    } else {
+      html += '<p class="vista__ayuda">Confirma que estás en la tienda. La ubicación se toma sólo una vez y no se rastrea.</p>';
+    }
+
+    html += '<div class="va-acciones">' +
+      '<button type="button" class="boton boton--primario" data-accion="geo"' + (estado.ubicando ? ' disabled' : '') + '>' +
+        (estado.ubicando ? 'Obteniendo ubicación…' : (estado.coordenadas ? 'Volver a ubicar' : 'Registrar mi ubicación')) +
+      '</button>';
+    if (!estado.mostrarPlanB && !estado.validacionGeocerca) {
+      html += '<button type="button" class="boton boton--secundario" data-accion="plan-b">No puedo usar el GPS</button>';
+    }
+    html += '</div>';
+
+    if (estado.mostrarPlanB) {
+      var opciones = '<option value="">Selecciona la justificación…</option>' + R.MOTIVOS_PLAN_B.map(function (m) {
+        return '<option value="' + m.valor + '"' + (m.valor === estado.motivoSugerido ? ' selected' : '') + '>' + esc(m.etiqueta) + '</option>';
+      }).join('');
+      html += '<fieldset class="va-planb">' +
+        '<legend>Plan B: registro manual</legend>' +
+        '<label>Justificación<select id="va-motivo" class="va-input">' + opciones + '</select></label>' +
+        '<label>Código de la tienda (está en el exhibidor)' +
+          '<input id="va-codigo" class="va-input" autocomplete="off" placeholder="Ej. ' + esc(estado.tienda.idTienda) + '"></label>' +
+        '<button type="button" class="boton boton--primario" data-accion="confirmar-plan-b">Confirmar registro manual</button>' +
+        '</fieldset>';
+    }
+    el.ubicacion.innerHTML = html;
   }
 
-  /** Traduce el rechazo de GeoHelper (contrato: DENEGADO | TIMEOUT | NO_DISPONIBLE) a un motivo del Plan B. */
+  /** GeoHelper rechaza con error.codigo: DENEGADO | TIMEOUT | NO_DISPONIBLE. */
   function motivoDesdeError(err) {
-    var codigo = err ? String(err.code || err.message || '') : '';
-    if (codigo.indexOf('DENEGADO') !== -1) { return 'permiso_denegado'; }
-    if (codigo.indexOf('TIMEOUT') !== -1) { return 'gps_sin_senal'; }
-    if (codigo.indexOf('NO_DISPONIBLE') !== -1) { return 'dispositivo_sin_gps'; }
+    var codigo = err ? String(err.codigo || err.code || '') : '';
+    if (codigo === 'DENEGADO') { return 'permiso_denegado'; }
+    if (codigo === 'NO_DISPONIBLE') { return 'dispositivo_sin_gps'; }
     return 'gps_sin_senal';
   }
 
@@ -317,28 +280,29 @@
     requiere('GeoHelper')
       .then(function (geo) {
         Geo = geo;
-        return Geo.mostrarPrePermiso(contenedorPrePermiso());
+        return Geo.mostrarPrePermiso(el.prepermiso);
       })
       .then(function (acepto) {
         if (!acepto) {
           estado.mostrarPlanB = true;
           estado.motivoSugerido = 'permiso_denegado';
-          estado.aviso = { texto: 'Sin ubicación: usa el Plan B manual para continuar.', tipo: 'info' };
+          avisar('Sin ubicación: usa el Plan B manual para continuar.');
           return null;
         }
         estado.ubicando = true;
-        estado.aviso = null;
-        render();
+        renderPresencia();
         return Geo.obtenerUbicacion().then(aplicarUbicacion);
       })
       .catch(function (err) {
         estado.mostrarPlanB = true;
         estado.motivoSugerido = motivoDesdeError(err);
-        estado.aviso = { texto: 'No se pudo obtener la ubicación (' + (err && err.message ? err.message : 'error') + '). Usa el Plan B.', tipo: 'error' };
+        avisar('No se pudo obtener la ubicación: ' + mensajeError(err));
       })
       .then(function () {
         estado.ubicando = false;
-        render();
+        renderPresencia();
+        renderAnaquel();
+        renderCierre();
       });
   }
 
@@ -348,11 +312,8 @@
       estado.lecturaImprecisa = coords;
       estado.mostrarPlanB = true;
       estado.motivoSugerido = 'precision_insuficiente';
-      estado.aviso = {
-        texto: 'Precisión de ' + Math.round(coords.precisionMetros) + ' m (se requieren ≤ ' + R.PRECISION_MAXIMA_M +
-          ' m). Sal a un lugar despejado y reintenta, o usa el Plan B.',
-        tipo: 'info'
-      };
+      avisar('Precisión de ' + Math.round(coords.precisionMetros) + ' m (se requieren ≤ ' + R.PRECISION_MAXIMA_M +
+        ' m). Reintenta en un lugar despejado o usa el Plan B.');
       return;
     }
     estado.coordenadas = coords;
@@ -361,139 +322,103 @@
     estado.validacionGeocerca = resultado.estado;
     estado.justificacionManual = null;
     estado.mostrarPlanB = false;
-    estado.aviso = null;
   }
 
   function confirmarPlanB() {
     if (tieneLecturaValida()) {
-      avisar('Ya hay una lectura GPS válida; el Plan B sólo aplica cuando no se puede ubicar.', 'error');
+      avisar('Ya hay una lectura GPS válida; el Plan B sólo aplica cuando no se puede ubicar.');
       return;
     }
     var motivo = $('va-motivo').value;
-    var codigo = $('va-codigo').value;
-    var errores = R.validarPlanB(motivo, codigo, estado.tienda);
+    var errores = R.validarPlanB(motivo, $('va-codigo').value, estado.tienda);
     if (errores.length) {
-      avisar(errores.join(' '), 'error');
+      avisar(errores.join(' '));
       return;
     }
-    // Se conserva la lectura imprecisa (si la hubo) como dato de auditoría.
+    // La lectura imprecisa (si la hubo) se conserva como dato de auditoría.
     estado.coordenadas = estado.lecturaImprecisa;
     estado.geocerca = null;
     estado.validacionGeocerca = 'manual';
     estado.justificacionManual = motivo;
     estado.mostrarPlanB = false;
-    estado.aviso = null;
-    render();
+    renderPresencia();
+    renderAnaquel();
+    renderCierre();
   }
 
-  /* ======================= Paso 3: Pedido ======================= */
+  /* ======================= Pedido (RN-03 / RN-04) ======================= */
 
-  function pasoPedido() {
+  function renderPedido() {
+    if (!el.pedido) { return; }
     var filas = productos.map(function (p) {
-      var cantidad = Pd.cantidadDe(estado.pedido, p.sku);
-      return '<li class="va-producto" data-sku="' + esc(p.sku) + '">' +
-        '<img src="' + esc(p.imagenUrl) + '" alt="" width="64" height="64" loading="lazy">' +
-        '<div class="va-producto-info">' +
+      var agotado = p.stockDisponible <= 0;
+      return '<li class="va-producto' + (agotado ? ' va-producto--agotado' : '') + '">' +
+        '<img src="' + esc(p.imagenUrl) + '" alt="" width="56" height="56" loading="lazy" data-imagen-producto>' +
+        '<div class="va-producto__info">' +
           '<strong>' + esc(p.nombre) + '</strong>' +
-          '<small>Unitario ' + moneda(p.precioUnitario) + ' · Mayoreo ' + moneda(p.precioMayoreo) +
-            ' desde ' + p.minimoMayoreo + ' pzas · Stock ' + p.stockDisponible + '</small>' +
-          '<span class="va-producto-precio" id="va-precio-' + esc(p.sku) + '">' + textoPartida(p, cantidad) + '</span>' +
+          '<small>' + moneda(p.precioUnitario) + ' · mayoreo ' + moneda(p.precioMayoreo) + ' desde ' + p.minimoMayoreo +
+            ' · ' + (agotado ? 'agotado' : 'stock ' + p.stockDisponible) + '</small>' +
+          '<span class="va-producto__precio" id="va-precio-' + esc(p.sku) + '">' + textoPartida(p) + '</span>' +
         '</div>' +
         '<input type="number" class="va-input va-cantidad" min="0" max="' + p.stockDisponible + '" step="1" inputmode="numeric"' +
-          ' data-sku="' + esc(p.sku) + '" value="' + cantidad + '" aria-label="Cantidad de ' + esc(p.nombre) + '">' +
+          ' data-sku="' + esc(p.sku) + '" value="' + Calc.cantidadDe(estado.pedido, p.sku) + '"' +
+          (agotado ? ' disabled' : '') + ' aria-label="Cantidad de ' + esc(p.nombre) + '">' +
         '</li>';
     }).join('');
 
-    return '<section class="va-paso">' +
-      '<h2>Levantamiento de pedido</h2>' +
-      '<p class="va-nota">El precio se calcula solo: al llegar al mínimo de mayoreo se aplica el precio de mayoreo.</p>' +
-      '<ul class="va-lista va-productos">' + filas + '</ul>' +
-      '<div class="va-resumen" id="va-resumen-pedido">' + htmlResumenPedido() + '</div>' +
-      navegacion('presencia', 'anaquel', estado.pedido.items.length ? 'Siguiente →' : 'Sin pedido, continuar →') +
-      '</section>';
+    el.pedido.innerHTML =
+      '<p class="vista__ayuda">El precio se calcula solo: al llegar al mínimo se aplica el precio de mayoreo. El pedido es opcional.</p>' +
+      '<ul class="lista va-productos">' + filas + '</ul>' +
+      '<div class="va-resumen" id="va-resumen-pedido">' + htmlResumenPedido() + '</div>';
   }
 
-  function textoPartida(producto, cantidad) {
-    if (!cantidad) { return ''; }
-    var partida = Pd.partidaDe(estado.pedido, producto.sku);
-    var mayoreo = R.esMayoreo(producto, cantidad);
-    return cantidad + ' × ' + moneda(partida.precioAplicado) + (mayoreo ? ' <em class="va-badge">Mayoreo</em>' : '') +
+  function textoPartida(producto) {
+    var partida = Calc.partidaDe(estado.pedido, producto.sku);
+    if (!partida) { return ''; }
+    return partida.cantidad + ' × ' + moneda(partida.precioAplicado) +
+      (R.esMayoreo(producto, partida.cantidad) ? ' <em class="va-badge">Mayoreo</em>' : '') +
       ' = <strong>' + moneda(partida.subtotal) + '</strong>';
   }
 
   function htmlResumenPedido() {
     var credito = R.validarCredito(estado.pedido.totalPedido, estado.tienda);
     var hayPartidas = estado.pedido.items.length > 0;
-    var bloqueado = !credito.permitido;
-    var motivo = bloqueado && hayPartidas ? '<small class="va-bloqueo">' + esc(Pd.mensajeCredito(credito)) + '</small>' : '';
-    if (bloqueado && credito.limite <= 0) { motivo = '<small class="va-bloqueo">Esta tienda no tiene crédito autorizado.</small>'; }
+    var motivo = '';
+    if (credito.limite <= 0) { motivo = 'Esta tienda no tiene crédito autorizado.'; }
+    else if (!credito.permitido && hayPartidas) { motivo = Calc.mensajeCredito(credito); }
 
-    return '<p class="va-total">Total: <strong>' + moneda(estado.pedido.totalPedido) + '</strong>' +
+    return '<p class="va-total">Total <strong>' + moneda(estado.pedido.totalPedido) + '</strong>' +
       ' <small>(' + estado.pedido.items.length + ' partidas)</small></p>' +
       '<fieldset class="va-pago"' + (hayPartidas ? '' : ' disabled') + '><legend>Método de pago</legend>' +
         '<label><input type="radio" name="va-pago" value="contado"' + (estado.pedido.metodoPago === 'contado' ? ' checked' : '') + '> Contado</label>' +
         '<label><input type="radio" name="va-pago" value="credito"' + (estado.pedido.metodoPago === 'credito' ? ' checked' : '') +
-          (bloqueado ? ' disabled' : '') + '> Crédito (límite ' + moneda(credito.limite) + ')</label>' +
-        motivo +
+          (credito.permitido ? '' : ' disabled') + '> Crédito (límite ' + moneda(credito.limite) + ')</label>' +
+        (motivo ? '<small class="va-bloqueo">' + esc(motivo) + '</small>' : '') +
       '</fieldset>';
-  }
-
-  function actualizarPedidoEnPantalla(sku) {
-    var producto = productosPorSku[sku];
-    var precio = $('va-precio-' + sku);
-    if (precio) { precio.innerHTML = textoPartida(producto, Pd.cantidadDe(estado.pedido, sku)); }
-    var resumen = $('va-resumen-pedido');
-    if (resumen) { resumen.innerHTML = htmlResumenPedido(); }
-    var siguiente = raiz.querySelector('[data-accion="siguiente"][data-paso="anaquel"]');
-    if (siguiente) { siguiente.textContent = estado.pedido.items.length ? 'Siguiente →' : 'Sin pedido, continuar →'; }
   }
 
   function cambiarCantidad(input) {
     var sku = input.getAttribute('data-sku');
-    var producto = productosPorSku[sku];
-    var valor = input.value === '' ? 0 : input.value;
-    var r = Pd.fijarCantidad(estado.pedido, producto, valor, estado.tienda);
+    var r = Calc.fijarCantidad(estado.pedido, productosPorSku[sku], input.value === '' ? 0 : input.value, estado.tienda);
     if (!r.ok) {
-      input.value = Pd.cantidadDe(estado.pedido, sku);
-      avisar(r.error, 'error');
+      input.value = Calc.cantidadDe(estado.pedido, sku);
+      avisar(r.error);
       return;
     }
-    avisar(r.creditoRevocado ? 'RN-04: el total superó el límite de crédito; el pago cambió a contado.' : null, 'info');
-    actualizarPedidoEnPantalla(sku);
+    if (r.creditoRevocado) { avisar('RN-04: el total superó el límite de crédito; el pago cambió a contado.'); }
+    $('va-precio-' + sku).innerHTML = textoPartida(productosPorSku[sku]);
+    $('va-resumen-pedido').innerHTML = htmlResumenPedido();
+    renderCierre();
   }
 
   function cambiarPago(input) {
-    var r = Pd.fijarMetodoPago(estado.pedido, input.value, estado.tienda);
-    if (!r.ok) { avisar(r.error, 'error'); } else { avisar(null); }
+    var r = Calc.fijarMetodoPago(estado.pedido, input.value, estado.tienda);
+    if (!r.ok) { avisar(r.error); }
     $('va-resumen-pedido').innerHTML = htmlResumenPedido();
+    renderCierre();
   }
 
-  /* ======================= Paso 4: Anaquel ======================= */
-
-  function pasoAnaquel() {
-    var obs = estado.observacion;
-    var opciones = R.ESTADOS_EXHIBIDOR.map(function (valor) {
-      var e = ETIQUETAS_EXHIBIDOR[valor];
-      return '<label class="va-opcion va-opcion--' + valor + '">' +
-        '<input type="radio" name="va-exhibidor" value="' + valor + '"' + (obs.estadoExhibidor === valor ? ' checked' : '') + '>' +
-        '<span><strong>' + e.titulo + '</strong><small>' + e.detalle + '</small></span></label>';
-    }).join('');
-
-    var fueraRango = estado.validacionGeocerca === 'fuera_rango';
-    return '<section class="va-paso">' +
-      '<h2>Auditoría del exhibidor</h2>' +
-      '<fieldset class="va-exhibidor"><legend>Estado del exhibidor</legend>' + opciones + '</fieldset>' +
-      '<label>Comentarios' + (fueraRango ? ' <strong class="va-bloqueo">(obligatorio: explica por qué estás fuera de rango)</strong>' : '') +
-        '<textarea id="va-comentarios" class="va-input" rows="3" maxlength="500">' + esc(obs.comentarios) + '</textarea></label>' +
-      '<label class="va-check"><input type="checkbox" id="va-mantenimiento"' + (obs.requiereMantenimiento ? ' checked' : '') +
-        '> El exhibidor requiere mantenimiento</label>' +
-      '<div class="va-foto">' +
-        '<p id="va-foto-req" class="va-nota">' + textoRequisitoFoto() + '</p>' +
-        '<div id="va-foto">' + htmlFoto() + '</div>' +
-      '</div>' +
-      navegacion('pedido', 'cierre') +
-      '</section>';
-  }
+  /* ======================= Anaquel (RN-05) ======================= */
 
   function textoRequisitoFoto() {
     return R.requiereFoto(estado.observacion.estadoExhibidor)
@@ -501,193 +426,198 @@
       : 'Fotografía opcional.';
   }
 
+  function renderAnaquel() {
+    if (!el.anaquel) { return; }
+    var obs = estado.observacion;
+    var opciones = R.ESTADOS_EXHIBIDOR.map(function (valor) {
+      var e = ETIQUETAS_EXHIBIDOR[valor];
+      return '<label class="va-opcion">' +
+        '<input type="radio" name="va-exhibidor" value="' + valor + '"' + (obs.estadoExhibidor === valor ? ' checked' : '') + '>' +
+        '<span><strong>' + e.titulo + '</strong><small>' + e.detalle + '</small></span></label>';
+    }).join('');
+    var fueraRango = estado.validacionGeocerca === 'fuera_rango';
+
+    el.anaquel.innerHTML =
+      '<fieldset class="va-exhibidor"><legend>Estado del exhibidor</legend>' + opciones + '</fieldset>' +
+      '<label class="va-campo">Comentarios' +
+        (fueraRango ? ' <strong class="va-bloqueo">(obligatorio: explica por qué estás fuera de rango)</strong>' : '') +
+        '<textarea id="va-comentarios" class="va-input" rows="3" maxlength="500">' + esc(obs.comentarios) + '</textarea></label>' +
+      '<label class="va-check"><input type="checkbox" id="va-mantenimiento"' + (obs.requiereMantenimiento ? ' checked' : '') +
+        '> El exhibidor requiere mantenimiento</label>' +
+      '<p id="va-foto-req" class="vista__ayuda">' + textoRequisitoFoto() + '</p>' +
+      '<div id="va-foto">' + htmlFoto() + '</div>';
+  }
+
   function htmlFoto() {
     if (estado.camaraActiva) {
-      return '<video id="va-video" autoplay playsinline muted></video>' +
-        '<div class="va-acciones">' +
-          '<button type="button" class="va-btn" data-accion="capturar">Capturar</button>' +
-          '<button type="button" class="va-btn va-btn--sec" data-accion="alternar-camara">Cambiar cámara</button>' +
-          '<button type="button" class="va-btn va-btn--sec" data-accion="cancelar-camara">Cancelar</button>' +
-        '</div>';
+      return '<p class="vista__ayuda">Encuadra el exhibidor y captura.</p>';
     }
     if (estado.observacion.evidenciaFotoBase64) {
       return '<img class="va-evidencia" src="' + esc(estado.observacion.evidenciaFotoBase64) + '" alt="Evidencia del exhibidor">' +
         '<div class="va-acciones">' +
-          '<button type="button" class="va-btn va-btn--sec" data-accion="tomar-foto">Volver a tomar</button>' +
-          '<button type="button" class="va-btn va-btn--sec" data-accion="quitar-foto">Quitar foto</button>' +
+          '<button type="button" class="boton boton--secundario" data-accion="tomar-foto">Volver a tomar</button>' +
+          '<button type="button" class="boton boton--secundario" data-accion="quitar-foto">Quitar foto</button>' +
         '</div>';
     }
-    return '<button type="button" class="va-btn" data-accion="tomar-foto">📷 Tomar foto del exhibidor</button>';
+    return '<button type="button" class="boton boton--secundario" data-accion="tomar-foto">📷 Tomar foto del exhibidor</button>';
   }
 
-  function repintarFoto() {
+  /** Controles de la cámara dentro de #contenedor-camara (bajo el <video> del App Shell). */
+  function asegurarControlesCamara() {
+    if (!el.camara || $('va-camara-controles')) { return; }
+    var controles = doc.createElement('div');
+    controles.id = 'va-camara-controles';
+    controles.className = 'va-acciones';
+    controles.innerHTML =
+      '<button type="button" class="boton boton--primario" data-accion="capturar">Capturar</button>' +
+      '<button type="button" class="boton boton--secundario" data-accion="alternar-camara">Cambiar cámara</button>' +
+      '<button type="button" class="boton boton--secundario" data-accion="cancelar-camara">Cancelar</button>';
+    el.camara.appendChild(controles);
+  }
+
+  function mostrarCamara(visible) {
+    estado.camaraActiva = visible;
+    if (el.camara) { el.camara.hidden = !visible; }
     var zona = $('va-foto');
     if (zona) { zona.innerHTML = htmlFoto(); }
   }
 
+  function guardarFoto(base64) {
+    estado.observacion.evidenciaFotoBase64 = base64; // JPEG ≤ 800 px, calidad 0.7 (RN-06, camera-helper)
+    detenerCamara();
+    avisar('Foto adjuntada.');
+    renderCierre();
+  }
+
   function tomarFoto() {
-    var Cam;
-    requiere('CameraHelper')
-      .then(function (cam) {
-        Cam = cam;
-        return Cam.mostrarPrePermiso(contenedorPrePermiso());
-      })
+    var Cam = global.CameraHelper;
+    if (!Cam) { avisar('El módulo de cámara todavía no está disponible.'); return; }
+
+    // Sin getUserMedia (iOS antiguos): la cámara nativa se abre con un input
+    // file, que debe lanzarse dentro de este mismo clic del usuario.
+    if (typeof Cam.soportaCamara === 'function' && !Cam.soportaCamara()) {
+      Cam.capturar().then(guardarFoto).catch(function (err) { avisar('Sin foto: ' + mensajeError(err)); });
+      return;
+    }
+
+    Cam.mostrarPrePermiso(el.prepermiso)
       .then(function (acepto) {
         if (!acepto) {
           avisar('Sin cámara no se puede adjuntar evidencia.' +
-            (R.requiereFoto(estado.observacion.estadoExhibidor) ? ' Para este estado la foto es obligatoria.' : ''), 'info');
+            (R.requiereFoto(estado.observacion.estadoExhibidor) ? ' Para este estado la foto es obligatoria.' : ''));
           return null;
         }
-        estado.camaraActiva = true;
-        repintarFoto();
-        return Cam.iniciar($('va-video'));
+        asegurarControlesCamara();
+        mostrarCamara(true);
+        return Cam.iniciar(el.video);
       })
       .catch(function (err) {
         detenerCamara();
-        repintarFoto();
-        avisar('No se pudo abrir la cámara: ' + (err && err.message ? err.message : 'error') + '.', 'error');
+        avisar('No se pudo abrir la cámara: ' + mensajeError(err));
       });
   }
 
   function capturarFoto() {
     global.CameraHelper.capturar()
-      .then(function (base64) {
-        estado.observacion.evidenciaFotoBase64 = base64; // ya viene en JPEG ≤ 800 px, calidad 0.7 (RN-06)
-        detenerCamara();
-        repintarFoto();
-        avisar('Foto adjuntada.', 'ok');
-      })
-      .catch(function (err) {
-        avisar('No se pudo capturar la foto: ' + (err && err.message ? err.message : 'error') + '.', 'error');
-      });
+      .then(guardarFoto)
+      .catch(function (err) { avisar('No se pudo capturar: ' + mensajeError(err)); });
   }
 
-  /** Libera la cámara (track.stop dentro del helper). */
+  /** Libera la cámara (track.stop dentro del helper) y oculta el video. */
   function detenerCamara() {
     if (estado && estado.camaraActiva && global.CameraHelper) {
       global.CameraHelper.detener();
     }
-    if (estado) { estado.camaraActiva = false; }
+    if (estado) { mostrarCamara(false); }
   }
 
-  /* ======================= Paso 5: Cierre ======================= */
+  /* ======================= Cierre ======================= */
 
-  function pasoCierre() {
-    var visita = construirVisita();
-    var validacion = R.validarCierre(visita, estado.tienda, productosPorSku);
-
-    var presencia = {
-      en_sitio: 'En sitio (' + (estado.geocerca ? estado.geocerca.distanciaMetros : '?') + ' m)',
-      fuera_rango: 'Fuera de rango (' + (estado.geocerca ? estado.geocerca.distanciaMetros : '?') + ' m)',
-      manual: 'Manual: ' + etiquetaMotivo(estado.justificacionManual)
-    }[visita.validacionGeocerca] || 'Sin registro';
-
-    var pedidoHtml = visita.pedido
-      ? '<ul class="va-detalle">' + visita.pedido.items.map(function (i) {
-          var p = productosPorSku[i.sku];
-          return '<li>' + i.cantidad + ' × ' + esc(p ? p.nombre : i.sku) + ' @ ' + moneda(i.precioAplicado) +
-            '<span>' + moneda(i.subtotal) + '</span></li>';
-        }).join('') + '</ul>' +
-        '<p class="va-total">Total ' + moneda(visita.pedido.totalPedido) + ' · ' +
-          (visita.pedido.metodoPago === 'credito' ? 'Crédito' : 'Contado') + '</p>'
-      : '<p>Sin pedido en esta visita.</p>';
-
-    var obs = visita.observacion;
-    var exhibidor = obs.estadoExhibidor ? ETIQUETAS_EXHIBIDOR[obs.estadoExhibidor].titulo : 'Sin capturar';
-
-    var errores = validacion.ok ? ''
-      : '<div class="va-aviso va-aviso--error"><strong>No se puede cerrar todavía:</strong><ul>' +
-          validacion.errores.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>';
-
-    return '<section class="va-paso">' +
-      '<h2>Resumen y cierre</h2>' +
-      '<dl class="va-datos">' +
-        '<dt>Tienda</dt><dd>' + esc(estado.tienda.idTienda + ' · ' + estado.tienda.nombreTienda) + '</dd>' +
-        '<dt>Presencia</dt><dd>' + esc(presencia) + '</dd>' +
-        '<dt>Exhibidor</dt><dd>' + esc(exhibidor) + (obs.requiereMantenimiento ? ' · requiere mantenimiento' : '') +
-          (obs.evidenciaFotoBase64 ? ' · con foto' : '') + '</dd>' +
-        (obs.comentarios ? '<dt>Comentarios</dt><dd>' + esc(obs.comentarios) + '</dd>' : '') +
-      '</dl>' +
-      '<h3>Pedido</h3>' + pedidoHtml +
-      errores +
-      '<div class="va-nav">' +
-        '<button type="button" class="va-btn va-btn--sec" data-accion="ir" data-paso="anaquel">← Atrás</button>' +
-        '<button type="button" class="va-btn" data-accion="cerrar-visita"' + (validacion.ok && !estado.guardando ? '' : ' disabled') + '>' +
-          (estado.guardando ? 'Guardando…' : 'Cerrar visita') + '</button>' +
-      '</div>' +
-      '</section>';
+  function renderCierre() {
+    if (!el.cerrar) { return; }
+    var v = validarTodo();
+    el.cerrar.disabled = !v.ok || estado.guardando;
+    el.cerrar.textContent = estado.guardando ? 'Guardando…' : 'Cerrar visita';
+    if (el.errores) {
+      el.errores.innerHTML = v.ok || !estado.tienda ? ''
+        : '<p><strong>Pendiente para cerrar:</strong></p><ul>' +
+          v.errores.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>';
+    }
   }
 
   function cerrarVisita() {
     if (estado.guardando) { return; } // evita doble envío por doble toque
-    var visita = construirVisita();
-    var validacion = R.validarCierre(visita, estado.tienda, productosPorSku);
-    if (!validacion.ok) { render(); return; }
+    var v = validarTodo();
+    if (!v.ok) { renderCierre(); return; }
 
     estado.guardando = true;
-    render();
+    renderCierre();
     requiere('SyncManager')
-      .then(function (sync) { return sync.enviarVisita(visita); })
+      .then(function (sync) { return sync.enviarVisita(v.documento); })
       .then(function (resultado) {
+        avisar(resultado === 'sincronizado'
+          ? 'Visita enviada y sincronizada.'
+          : 'Sin conexión: la visita quedó guardada y se enviará automáticamente.');
+        detenerCamara();
         estado = estadoInicial();
-        estado.aviso = resultado === 'sincronizado'
-          ? { texto: 'Visita ' + visita.idVisita + ' enviada y sincronizada.', tipo: 'ok' }
-          : { texto: 'Sin conexión: la visita quedó guardada y se enviará automáticamente.', tipo: 'info' };
-        global.dispatchEvent(new CustomEvent('visitas-actualizadas', { detail: { idVisita: visita.idVisita } }));
-        render();
+        renderTodo();
+        global.location.hash = '#historial';
       })
       .catch(function (err) {
         estado.guardando = false;
-        estado.aviso = { texto: 'No se pudo guardar la visita: ' + (err && err.message ? err.message : 'error') + '.', tipo: 'error' };
-        render();
+        avisar('No se pudo guardar la visita: ' + mensajeError(err));
+        renderCierre();
       });
+  }
+
+  /* ======================= Pintado general ======================= */
+
+  function renderSinTienda() {
+    el.ubicacion.className = 'vacio';
+    el.ubicacion.innerHTML = 'Elige una tienda en <a href="#ruta">Ruta</a> para comenzar la visita.';
+    el.pedido.innerHTML = '';
+    el.anaquel.innerHTML = '';
+  }
+
+  function renderTodo() {
+    renderRuta();
+    if (!el.ubicacion) { return; }
+    if (el.titulo) {
+      el.titulo.textContent = estado.tienda ? 'Visita · ' + estado.tienda.nombreTienda : 'Visita';
+    }
+    if (!estado.tienda) {
+      renderSinTienda();
+    } else {
+      renderPresencia();
+      renderPedido();
+      renderAnaquel();
+    }
+    renderCierre();
   }
 
   /* ======================= Eventos ======================= */
 
-  function ir(paso) {
-    estado.aviso = null;
-    estado.paso = paso;
-    render();
-  }
-
-  function siguiente(paso) {
-    var errores = erroresDelPaso(estado.paso);
-    if (errores.length) {
-      avisar(errores.join(' '), 'error');
-      return;
-    }
-    ir(paso);
-  }
-
   function onClick(e) {
     var boton = e.target.closest('[data-accion]');
-    if (!boton || !raiz.contains(boton) || boton.disabled) { return; }
-
-    // Confirmación en dos toques, sin diálogos nativos.
-    var confirmar = boton.getAttribute('data-confirmar');
-    if (confirmar && !boton.hasAttribute('data-armado')) {
-      boton.setAttribute('data-armado', '');
-      boton.textContent = confirmar;
-      return;
-    }
-
+    if (!boton || boton.disabled) { return; }
     switch (boton.getAttribute('data-accion')) {
-      case 'elegir-tienda': elegirTienda(boton.getAttribute('data-id')); break;
-      case 'ir': ir(boton.getAttribute('data-paso')); break;
-      case 'siguiente': siguiente(boton.getAttribute('data-paso')); break;
-      case 'cancelar': reiniciar(); break;
+      case 'elegir-tienda': elegirTienda(boton); break;
       case 'geo': registrarUbicacion(); break;
-      case 'plan-b': if (!tieneLecturaValida()) { estado.mostrarPlanB = true; render(); } break;
+      case 'plan-b':
+        if (!tieneLecturaValida()) { estado.mostrarPlanB = true; renderPresencia(); }
+        break;
       case 'confirmar-plan-b': confirmarPlanB(); break;
       case 'tomar-foto': tomarFoto(); break;
       case 'capturar': capturarFoto(); break;
       case 'alternar-camara':
-        global.CameraHelper.alternar().catch(function (err) { avisar('No se pudo cambiar de cámara: ' + err.message, 'error'); });
+        global.CameraHelper.alternar().catch(function (err) { avisar('No se pudo cambiar de cámara: ' + mensajeError(err)); });
         break;
-      case 'cancelar-camara': detenerCamara(); repintarFoto(); break;
-      case 'quitar-foto': estado.observacion.evidenciaFotoBase64 = null; repintarFoto(); break;
-      case 'cerrar-visita': cerrarVisita(); break;
+      case 'cancelar-camara': detenerCamara(); break;
+      case 'quitar-foto':
+        estado.observacion.evidenciaFotoBase64 = null;
+        $('va-foto').innerHTML = htmlFoto();
+        renderCierre();
+        break;
     }
   }
 
@@ -698,6 +628,7 @@
     else if (t.name === 'va-exhibidor') {
       estado.observacion.estadoExhibidor = t.value;
       $('va-foto-req').innerHTML = textoRequisitoFoto();
+      renderCierre();
     }
     else if (t.id === 'va-mantenimiento') { estado.observacion.requiereMantenimiento = t.checked; }
   }
@@ -705,18 +636,35 @@
   function onInput(e) {
     var t = e.target;
     if (t.id === 'va-buscar') { filtrarTiendas(t.value); }
-    else if (t.id === 'va-comentarios') { estado.observacion.comentarios = t.value; }
+    else if (t.id === 'va-comentarios') { estado.observacion.comentarios = t.value; renderCierre(); }
   }
 
-  /* ======================= Ciclo de vida ======================= */
+  /** Imagen de producto que no existe (catálogo sin fotos aún): se oculta sin romper la fila. */
+  function onErrorImagen(e) {
+    if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-imagen-producto')) {
+      e.target.style.visibility = 'hidden';
+    }
+  }
 
+  /* ======================= Catálogo ======================= */
+
+  function leerJson(ruta) {
+    return fetch(ruta).then(function (r) {
+      if (!r.ok) { throw new Error('HTTP ' + r.status + ' en ' + ruta); }
+      return r.json();
+    });
+  }
+
+  /**
+   * Usa Catalogo (Integrante 2) si existe; si no, lee los JSON de ./data/
+   * (pasan por el Service Worker con Cache First + TTL, así que funcionan offline).
+   */
   function cargarCatalogos() {
-    return requiere('Catalogo').then(function (Catalogo) {
-      // cargar() descarga y guarda en IndexedDB; sin red usa lo guardado.
-      return Catalogo.cargar()
-        .catch(function () { return null; })
-        .then(function () { return Promise.all([Catalogo.tiendas(), Catalogo.productos()]); });
-    }).then(function (datos) {
+    var C = global.Catalogo;
+    var promesa = C
+      ? C.cargar().catch(function () { return null; }).then(function () { return Promise.all([C.tiendas(), C.productos()]); })
+      : Promise.all([leerJson('./data/establecimientos.json'), leerJson('./data/productos.json')]);
+    return promesa.then(function (datos) {
       tiendas = datos[0] || [];
       productos = datos[1] || [];
       tiendasPorId = {};
@@ -726,42 +674,63 @@
     });
   }
 
-  function reiniciar() {
-    detenerCamara();
-    estado = estadoInicial();
-    render();
-  }
+  /* ======================= Ciclo de vida ======================= */
 
   function iniciar() {
-    raiz = $('vista-visita');
-    if (!raiz || raiz.hasAttribute('data-va-iniciada')) { return; }
-    raiz.setAttribute('data-va-iniciada', '');
+    var vistaRuta = doc.querySelector('.vista[data-vista="ruta"]');
+    var vistaVisita = doc.querySelector('.vista[data-vista="visita"]');
+    if (!vistaVisita || vistaVisita.hasAttribute('data-va-iniciada')) { return; }
+    vistaVisita.setAttribute('data-va-iniciada', '');
+
+    el = {
+      lista: $('lista-tiendas'),
+      titulo: $('t-visita'),
+      prepermiso: $('contenedor-prepermiso'),
+      ubicacion: $('estado-ubicacion'),
+      pedido: $('form-pedido'),
+      anaquel: $('form-anaquel'),
+      camara: $('contenedor-camara'),
+      video: $('camara-preview'),
+      cerrar: $('btn-cerrar-visita'),
+      errores: null
+    };
+    if (el.cerrar) {
+      el.errores = doc.createElement('div');
+      el.errores.id = 'va-errores-cierre';
+      el.errores.className = 'va-errores';
+      el.errores.setAttribute('aria-live', 'polite');
+      el.cerrar.parentNode.insertBefore(el.errores, el.cerrar);
+      el.cerrar.addEventListener('click', cerrarVisita);
+    }
+
     estado = estadoInicial();
 
-    raiz.addEventListener('click', onClick);
-    raiz.addEventListener('change', onChange);
-    raiz.addEventListener('input', onInput);
-
-    // Ética de hardware: si la app pasa a segundo plano, se apaga la cámara.
-    doc.addEventListener('visibilitychange', function () {
-      if (doc.hidden && estado.camaraActiva) {
-        detenerCamara();
-        repintarFoto();
-      }
+    [vistaRuta, vistaVisita].forEach(function (vista) {
+      if (!vista) { return; }
+      vista.addEventListener('click', onClick);
+      vista.addEventListener('change', onChange);
+      vista.addEventListener('input', onInput);
+      vista.addEventListener('error', onErrorImagen, true); // 'error' de <img> no burbujea
     });
 
-    raiz.innerHTML = '<p class="va-vacio">Cargando catálogo…</p>';
+    // Ética de hardware: la cámara se apaga al salir de la vista o de la app.
+    global.addEventListener('vista-cambiada', function (e) {
+      if (e.detail && e.detail.vista !== 'visita') { detenerCamara(); }
+    });
+    doc.addEventListener('visibilitychange', function () {
+      if (doc.hidden) { detenerCamara(); }
+    });
+
     cargarCatalogos()
       .catch(function (err) {
-        estado.aviso = { texto: 'No se pudo cargar el catálogo: ' + err.message, tipo: 'error' };
+        avisar('No se pudo cargar el catálogo: ' + mensajeError(err));
       })
-      .then(render);
+      .then(renderTodo);
   }
 
   global.VistaVisita = {
     iniciar: iniciar,
-    reiniciar: reiniciar,
-    recargarCatalogo: function () { return cargarCatalogos().then(render); }
+    recargarCatalogo: function () { return cargarCatalogos().then(renderTodo); }
   };
 
   if (doc.readyState === 'loading') {
