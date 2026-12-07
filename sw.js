@@ -53,7 +53,13 @@ var APP_SHELL = [
   './js/negocio/modelos/pedido.js',
   './js/negocio/modelos/observacion-anaquel.js',
   './js/negocio/modelos/registro-visita.js',
-  './js/negocio/modelos/visita-outbox.js'
+  './js/negocio/modelos/visita-outbox.js',
+  // Integrante 4: reglas de negocio, cálculo de pedidos y vistas
+  './css/negocio.css',
+  './js/negocio/reglas.js',
+  './js/negocio/calculo-pedido.js',
+  './js/ui/visita.js',
+  './js/ui/panel.js'
 ];
 
 /**
