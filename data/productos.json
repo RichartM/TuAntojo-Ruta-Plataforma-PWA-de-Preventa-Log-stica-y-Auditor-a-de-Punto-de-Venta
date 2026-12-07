@@ -1,0 +1,102 @@
+[
+  {
+    "sku": "TA-CAJ-001",
+    "nombre": "Cajeta de Celaya envinada 250 g",
+    "categoria": "dulce_de_leche",
+    "precioUnitario": 48,
+    "precioMayoreo": 42,
+    "minimoMayoreo": 12,
+    "imagenUrl": "./assets/img/productos/cajeta-envinada.jpg",
+    "stockDisponible": 120
+  },
+  {
+    "sku": "TA-MAZ-001",
+    "nombre": "Mazapán de cacahuate (caja 30 pzas)",
+    "categoria": "cacahuate",
+    "precioUnitario": 95,
+    "precioMayoreo": 84,
+    "minimoMayoreo": 6,
+    "imagenUrl": "./assets/img/productos/mazapan-cacahuate.jpg",
+    "stockDisponible": 80
+  },
+  {
+    "sku": "TA-TAM-001",
+    "nombre": "Pulpa de tamarindo enchilada (bolsa 20 pzas)",
+    "categoria": "tamarindo",
+    "precioUnitario": 38,
+    "precioMayoreo": 32,
+    "minimoMayoreo": 10,
+    "imagenUrl": "./assets/img/productos/tamarindo-enchilado.jpg",
+    "stockDisponible": 200
+  },
+  {
+    "sku": "TA-ALG-001",
+    "nombre": "Alegría de amaranto con miel (paquete 10)",
+    "categoria": "amaranto",
+    "precioUnitario": 45,
+    "precioMayoreo": 39,
+    "minimoMayoreo": 10,
+    "imagenUrl": "./assets/img/productos/alegria-amaranto.jpg",
+    "stockDisponible": 150
+  },
+  {
+    "sku": "TA-COC-001",
+    "nombre": "Cocada horneada (charola 12 pzas)",
+    "categoria": "coco",
+    "precioUnitario": 72,
+    "precioMayoreo": 63,
+    "minimoMayoreo": 8,
+    "imagenUrl": "./assets/img/productos/cocada-horneada.jpg",
+    "stockDisponible": 60
+  },
+  {
+    "sku": "TA-CRI-001",
+    "nombre": "Calabaza cristalizada 500 g",
+    "categoria": "cristalizado",
+    "precioUnitario": 85,
+    "precioMayoreo": 76,
+    "minimoMayoreo": 6,
+    "imagenUrl": "./assets/img/productos/calabaza-cristalizada.jpg",
+    "stockDisponible": 40
+  },
+  {
+    "sku": "TA-OBL-001",
+    "nombre": "Obleas con cajeta (paquete 20)",
+    "categoria": "dulce_de_leche",
+    "precioUnitario": 55,
+    "precioMayoreo": 48,
+    "minimoMayoreo": 10,
+    "imagenUrl": "./assets/img/productos/obleas-cajeta.jpg",
+    "stockDisponible": 90
+  },
+  {
+    "sku": "TA-PAL-001",
+    "nombre": "Palanqueta de cacahuate (paquete 12)",
+    "categoria": "cacahuate",
+    "precioUnitario": 42,
+    "precioMayoreo": 36,
+    "minimoMayoreo": 12,
+    "imagenUrl": "./assets/img/productos/palanqueta-cacahuate.jpg",
+    "stockDisponible": 110
+  },
+  {
+    "sku": "TA-CHO-001",
+    "nombre": "Chocolate de mesa artesanal 6 tabletas",
+    "categoria": "chocolate",
+    "precioUnitario": 68,
+    "precioMayoreo": 60,
+    "minimoMayoreo": 6,
+    "imagenUrl": "./assets/img/productos/chocolate-mesa.jpg",
+    "stockDisponible": 70
+  },
+  {
+    "sku": "TA-JAM-001",
+    "nombre": "Jamoncillo de leche (caja 24 pzas)",
+    "categoria": "dulce_de_leche",
+    "precioUnitario": 88,
+    "precioMayoreo": 78,
+    "minimoMayoreo": 6,
+    "imagenUrl": "./assets/img/productos/jamoncillo-leche.jpg",
+    "stockDisponible": 0
+  }
+]
