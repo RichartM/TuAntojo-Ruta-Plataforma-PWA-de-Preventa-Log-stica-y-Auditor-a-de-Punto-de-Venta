@@ -64,3 +64,13 @@ test('conEstatus mantiene consistencia e incrementa intentos en error', function
   assert.strictEqual(ok.ultimoError, null);
   assert.strictEqual(doc.estatusSync, 'pendiente');
 });
+
+test('cada índice se llama igual que su keyPath (contrato con db-helper y sync)', function () {
+  TA.Esquema.OBJECT_STORES.forEach(function (store) {
+    store.indices.forEach(function (indice) {
+      assert.strictEqual(indice.nombre, indice.keyPath, store.nombre + '.' + indice.nombre);
+    });
+  });
+  var outbox = TA.Esquema.OBJECT_STORES.filter(function (s) { return s.nombre === 'outbox_visitas'; })[0];
+  assert.ok(outbox.indices.some(function (i) { return i.nombre === 'estatusSync'; }));
+});
