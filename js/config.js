@@ -11,7 +11,7 @@
   var HORA_MS = 60 * 60 * 1000;
 
   /** URL del backend desplegado (server/). Reemplazar al publicarlo. */
-  var API_PRODUCCION = 'https://tuantojo-api.example.com/api';
+  var API_PRODUCCION = 'https://tuantojo-api-production.up.railway.app/api';
 
   global.CONFIG = Object.freeze({
     APP_NOMBRE: 'TuAntojo Ruta',
