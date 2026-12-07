@@ -38,6 +38,7 @@ var APP_SHELL = [
   './js/config.js',
   './js/app.js',
   './js/core/instalacion.js',
+  './js/core/almacenamiento.js',
   './views/offline.html',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -330,9 +331,46 @@ self.addEventListener('fetch', function (evento) {
 
 /* =============================== MENSAJES =============================== */
 
+/** Borra del caché de catálogos las entradas cuyo TTL ya venció. */
+function borrarCatalogosVencidos() {
+  return caches.open(CACHE_CATALOGOS).then(function (cache) {
+    return cache.keys().then(function (llaves) {
+      return Promise.all(llaves.map(function (llave) {
+        return cache.match(llave).then(function (respuesta) {
+          if (respuesta && haExpirado(respuesta, ttlDe(new URL(llave.url)))) {
+            return cache.delete(llave);
+          }
+          return false;
+        });
+      }));
+    }).then(function (resultados) {
+      return resultados.filter(Boolean).length;
+    });
+  });
+}
+
+function responder(evento, datos) {
+  if (evento.ports && evento.ports[0]) { evento.ports[0].postMessage(datos); }
+}
+
 self.addEventListener('message', function (evento) {
   var datos = evento.data || {};
+
   if (datos.tipo === 'ACTIVAR_NUEVA_VERSION') {
     self.skipWaiting();
+  }
+
+  // Gestión de cuota: limpieza FIFO solicitada por js/core/almacenamiento.js
+  if (datos.tipo === 'LIMPIAR_CACHE') {
+    var conservar = typeof datos.conservarImagenes === 'number' ? datos.conservarImagenes : CONFIG.MAX_IMAGENES;
+    evento.waitUntil(
+      Promise.all([recortarFIFO(CACHE_IMAGENES, conservar), borrarCatalogosVencidos()])
+        .then(function (r) {
+          responder(evento, { ok: true, imagenesEliminadas: r[0], catalogosEliminados: r[1] });
+        })
+        .catch(function (error) {
+          responder(evento, { ok: false, imagenesEliminadas: 0, catalogosEliminados: 0, error: String(error) });
+        })
+    );
   }
 });
