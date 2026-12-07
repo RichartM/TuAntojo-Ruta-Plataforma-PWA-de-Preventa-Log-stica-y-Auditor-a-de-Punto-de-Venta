@@ -30,6 +30,10 @@ python3 -m http.server 8080
 # abrir http://localhost:8080/
 ```
 
+## Persistencia offline
+
+IndexedDB con mini-wrapper propio (`js/helpers/db-helper.js`), patrón Outbox, RN-07 y catálogos sin conexión (`js/helpers/catalogo.js`): ver [docs/persistencia.md](docs/persistencia.md).
+
 ## Objetos de negocio
 
 Las cinco entidades (Establecimientos, Productos, Pedidos, ObservacionesAnaquel y RegistroVisita), el documento del Outbox y el esquema de IndexedDB/Cache API están documentados en [docs/modelo-datos.md](docs/modelo-datos.md).
