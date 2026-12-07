@@ -181,9 +181,12 @@
       return Promise.resolve(null);
     }
 
+    // Solo se recarga al cambiar de una versión a otra, no en la primera
+    // instalación (clients.claim también dispara controllerchange).
+    var habiaControlador = !!global.navigator.serviceWorker.controller;
     var recargando = false;
     global.navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (recargando) { return; }
+      if (recargando || !habiaControlador) { habiaControlador = true; return; }
       recargando = true;
       global.location.reload();
     });
