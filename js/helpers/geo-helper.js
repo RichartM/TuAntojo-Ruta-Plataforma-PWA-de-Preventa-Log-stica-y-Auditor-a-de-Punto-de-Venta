@@ -15,6 +15,7 @@
   function crearError(codigo, mensaje) {
     var error = new Error(mensaje);
     error.codigo = codigo; // 'DENEGADO' | 'TIMEOUT' | 'NO_DISPONIBLE'
+    error.code = codigo;   // alias en inglés: js/ui/visita.js lo lee como err.code
     return error;
   }
 

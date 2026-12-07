@@ -97,6 +97,7 @@
     if (!soportaCamara()) {
       var error = new Error('getUserMedia no disponible; usar respaldo con input file.');
       error.codigo = 'NO_DISPONIBLE';
+      error.code = 'NO_DISPONIBLE'; // alias que lee js/ui/visita.js
       return Promise.reject(error);
     }
     videoActual = videoEl;
